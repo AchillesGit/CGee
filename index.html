@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e17">
+  <title>Scoreboard · Spielabend</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4 19V12h4v7zm6 0V5h4v14zm6 0V9h4v10z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 4.5 4L12 5l4.5 6L21 7l-2 11H5z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/><circle cx="9" cy="7" r="4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark"><svg class="icon"><use href="#i-logo"/></svg></span>
+        <span>Spielabend</span>
+      </div>
+      <button type="button" class="button button-quiet" id="fullscreen">
+        <svg class="icon"><use href="#i-expand"/></svg><span>Vollbild</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="hero">
+      <div>
+        <h1>Scoreboard<span>.</span></h1>
+        <p id="round-description">Spielstand für euren Minigame-Abend</p>
+      </div>
+      <div class="hero-actions">
+        <button type="button" class="button button-quiet" id="restart">
+          <svg class="icon"><use href="#i-reset"/></svg>Neue Runde
+        </button>
+        <button type="button" class="button button-primary" id="add-player">
+          <svg class="icon"><use href="#i-plus"/></svg>Spieler hinzufügen
+        </button>
+      </div>
+    </div>
+
+    <section class="panel chart-panel" aria-labelledby="chart-title">
+      <div class="panel-heading">
+        <div class="section-title">
+          <span class="section-icon"><svg class="icon"><use href="#i-logo"/></svg></span>
+          <h2 id="chart-title">Punkteverteilung</h2>
+        </div>
+        <div class="leader" id="leader" hidden>
+          <svg class="icon"><use href="#i-crown"/></svg><span id="leader-text"></span>
+        </div>
+      </div>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <section class="panel standings" aria-labelledby="standings-title">
+      <div class="panel-heading">
+        <div class="section-title">
+          <span class="section-icon"><svg class="icon"><use href="#i-users"/></svg></span>
+          <div><h2 id="standings-title">Spielerliste</h2><p>Klicke auf einen Punktestand, um mehrere Punkte zu ändern.</p></div>
+        </div>
+        <span class="count" id="player-count"></span>
+      </div>
+      <table id="standings-table">
+        <thead>
+          <tr>
+            <th scope="col" class="rank-cell">Rang</th>
+            <th scope="col">Spieler</th>
+            <th scope="col" class="points-cell">Punkte</th>
+            <th scope="col" class="actions-cell">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody id="player-rows"></tbody>
+      </table>
+      <p class="table-empty" id="table-empty" hidden>Hier erscheinen eure Spieler und ihre Punkte.</p>
+    </section>
+
+    <footer class="page-footer">
+      <span class="save-indicator" id="save-indicator"><span></span><span id="save-text">Lokal gespeichert</span></span>
+    </footer>
+  </main>
+
+  <dialog id="player-dialog" aria-labelledby="player-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="player-dialog-title">Spieler hinzufügen</h2>
+      <button type="button" class="icon-button" data-close aria-label="Schließen"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <label for="player-name">Name</label>
+    <input id="player-name" name="name" maxlength="40" placeholder="z. B. Kim" required autofocus>
+    <div class="dialog-actions">
+      <button type="button" class="button button-quiet" data-close>Abbrechen</button>
+      <button type="button" class="button button-primary" id="save-player">Hinzufügen</button>
+    </div>
+  </dialog>
+
+  <dialog id="points-dialog" aria-labelledby="points-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="points-dialog-title">Punkte ändern</h2>
+      <button type="button" class="icon-button" data-close aria-label="Schließen"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <p id="points-player" class="dialog-description"></p>
+    <label for="points-amount">Anzahl Punkte</label>
+    <input id="points-amount" name="amount" type="number" min="1" max="999999999" step="1" required autofocus>
+    <p class="form-error" id="points-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="button button-quiet" id="subtract-points">Abziehen</button>
+      <button type="button" class="button button-primary" id="add-points">Hinzufügen</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <div class="dialog-heading">
+      <h2 id="confirm-title"></h2>
+      <button type="button" class="icon-button" data-close aria-label="Schließen"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <p id="confirm-description" class="dialog-description"></p>
+    <div class="dialog-actions">
+      <button type="button" class="button button-quiet" data-close autofocus>Abbrechen</button>
+      <button type="button" class="button button-danger" id="confirm-action"></button>
+    </div>
+  </dialog>
+  <p class="sr-only" id="announcement" role="status"></p>
+
+  <template id="player-row">
+    <tr>
+      <td class="rank-cell"><span class="rank-badge"></span></td>
+      <th scope="row" class="player-cell"><span class="avatar" aria-hidden="true"></span><span class="player-name"></span></th>
+      <td class="points-cell"><button type="button" class="point-total" data-action="adjust"></button></td>
+      <td class="actions-cell">
+        <div class="row-actions">
+          <div class="stepper">
+            <button type="button" class="icon-button" data-action="subtract"><svg class="icon"><use href="#i-minus"/></svg></button>
+            <button type="button" class="icon-button step-add" data-action="add"><svg class="icon"><use href="#i-plus"/></svg></button>
+          </div>
+          <button type="button" class="icon-button remove-button" data-action="remove"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </div>
+      </td>
+    </tr>
+  </template>
+</body>
+</html>
