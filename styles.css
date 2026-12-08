@@ -34,6 +34,7 @@ h1, h2, p { margin: 0; }
   border: 1px solid var(--border); border-radius: 9px; color: inherit; background: transparent;
   transition: background-color .15s, border-color .15s;
 }
+.online-link { text-decoration: none; }
 .button { min-height: 42px; padding: 8px 14px; font-weight: 650; font-size: 14px; white-space: nowrap; }
 .button-quiet { background: #211c2d; color: #e4deef; }
 .button-quiet:hover, .icon-button:hover, .point-total:hover { background: #352c46; border-color: #665576; }

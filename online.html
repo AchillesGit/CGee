@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e17">
+  <title>Online-Spielabend</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./online.css">
+  <script type="module" src="./online.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">Spielabend</span>
+      <a class="button button-quiet" href="./index.html">Scoreboard</a>
+    </div>
+  </header>
+
+  <main class="workspace online">
+    <div class="hero">
+      <div>
+        <h1>Spielabend<span>.</span></h1>
+        <p id="subtitle">Schätzfragen mit verdeckten Einsätzen</p>
+      </div>
+    </div>
+
+    <p id="error" class="online-error" role="alert" hidden></p>
+
+    <div id="entry" class="online-entry">
+      <section class="panel online-panel">
+        <h2>Mitspielen</h2>
+        <form id="join-form">
+          <label for="room-code">Spielcode</label>
+          <input id="room-code" required maxlength="8" minlength="8" pattern="[A-Fa-f0-9]{8}" autocapitalize="characters" spellcheck="false">
+          <label for="player-name">Name</label>
+          <input id="player-name" required maxlength="40" autocomplete="nickname">
+          <button class="button button-primary" disabled>Beitreten</button>
+        </form>
+      </section>
+      <section class="panel online-panel">
+        <h2>Spielleitung</h2>
+        <p>Erstelle einen Raum und teile den Spielcode mit deiner Runde.</p>
+        <button id="create-room" class="button button-quiet" type="button" disabled>Raum erstellen</button>
+      </section>
+    </div>
+
+    <div id="room" hidden>
+      <section class="panel online-panel">
+        <div class="online-heading">
+          <h2>Spielcode <strong id="active-code"></strong></h2>
+          <button id="copy-link" class="button button-quiet" type="button" hidden>Einladungslink kopieren</button>
+          <p id="invite-status" class="muted" role="status"></p>
+        </div>
+        <p id="balance" hidden></p>
+      </section>
+
+      <section class="panel online-panel" aria-labelledby="round-title">
+        <h2 id="round-title">Schätzspiel</h2>
+        <p id="round-question" class="question" hidden></p>
+        <p id="round-status" class="muted" role="status"></p>
+        <form id="start-form" hidden>
+          <label for="question">Schätzfrage</label>
+          <input id="question" required maxlength="500" placeholder="Wie viele …?">
+          <label for="answer">Richtige Antwort</label>
+          <input id="answer" type="number" step="any" min="-1000000000000" max="1000000000000" required>
+          <button class="button button-primary">Runde starten</button>
+        </form>
+        <form id="stake-form" hidden>
+          <label for="stake">Einsatz in Chips</label>
+          <input id="stake" type="number" inputmode="numeric" min="0" max="100" step="1" required>
+          <label for="estimate">Deine Schätzung</label>
+          <input id="estimate" type="number" step="any" min="-1000000000000" max="1000000000000" required>
+          <button class="button button-primary">Verbindlich abgeben</button>
+        </form>
+        <button id="pass-missing" class="button button-quiet" type="button" hidden>Fehlende aussetzen lassen</button>
+        <button id="score" class="button button-primary" type="button" hidden>Runde auswerten</button>
+      </section>
+
+      <section class="panel online-panel">
+        <h2>Rangliste</h2>
+        <p id="empty-ranking" class="muted">Die Spielerliste ist noch leer.</p>
+        <ul id="ranking" class="ranking" aria-label="Rangliste" hidden></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
