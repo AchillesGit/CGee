@@ -1,0 +1,35 @@
+import { PGlite } from "@electric-sql/pglite"
+import { readFile } from "node:fs/promises"
+
+// The LAN server and tests run the same PostgreSQL functions as Supabase.
+export async function database(path) {
+  const db = new PGlite(path)
+  const { rows } = await db.query("select to_regclass('spielabend.shows') as installed")
+  if (!rows[0].installed) {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema auth;
+      create function auth.uid() returns uuid language sql stable as $$
+        select current_setting('show.uid')::uuid
+      $$;
+    `)
+    await db.exec(
+      await readFile(new URL("./supabase/migrations/20261216090000_show.sql", import.meta.url), "utf8"),
+    )
+  }
+  async function rpc(uid, { room, action, data = {}, tv = false }) {
+    return db.transaction(async (tx) => {
+      await tx.query("select set_config('show.uid', $1, true)", [uid])
+      const { rows } = action
+        ? await tx.query("select public.show_action($1,$2,$3) as result", [
+            room,
+            action,
+            JSON.stringify(data),
+          ])
+        : await tx.query("select public.show_state($1,$2) as result", [room, tv])
+      return rows[0].result
+    })
+  }
+  return { rpc, close: () => db.close() }
+}

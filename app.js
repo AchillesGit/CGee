@@ -1,371 +1,435 @@
-"use strict";
-
-const storageKey = "spielabend-scoreboard-v1";
-const maxScore = 999_999_999;
-const colors = ["#dcfa76", "#b796ff", "#83bbff", "#f5a3d5", "#75dfcc", "#ffc78b"];
-const numbers = new Intl.NumberFormat("de-DE");
-const compactNumbers = new Intl.NumberFormat("de-DE", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-const byId = (id) => document.getElementById(id);
-const chart = byId("chart");
-const rows = byId("player-rows");
-const announcement = byId("announcement");
-const playerDialog = byId("player-dialog");
-const nameInput = byId("player-name");
-const pointsDialog = byId("points-dialog");
-const pointsAmount = byId("points-amount");
-const pointsError = byId("points-error");
-const confirmDialog = byId("confirm-dialog");
-const fullscreen = byId("fullscreen");
-
-let state = load();
-let adjustedPlayer;
-let confirmAction;
-let presentationFallback = false;
-
-function exampleRound() {
-  return {
-    example: true,
-    players: [
-      { id: 0, name: "Mia", score: 84 },
-      { id: 1, name: "Alex", score: 68 },
-      { id: 2, name: "Sam", score: 54 },
-      { id: 3, name: "Jules", score: 41 },
-      { id: 4, name: "Robin", score: 27 },
-    ],
-  };
+import {
+  esc,
+  joinLink,
+  icon,
+  button,
+  tool,
+  heading,
+  banner,
+  field,
+  numberField,
+  nextSubmit,
+  playerBadge,
+  letters,
+  labelType,
+  progress,
+  activePlayers,
+  controls,
+  content,
+} from "./views.js"
+import { rpc, watch } from "./connection.js"
+import { templates, defaultPlan } from "./games.js"
+const $ = (s) => document.querySelector(s)
+const main = $("main"),
+  dialog = $("#editor"),
+  notice = $("#notice")
+const url = new URL(location.href)
+const invited = (url.searchParams.get("raum") || "").toUpperCase()
+const tv = url.searchParams.has("tv")
+const validCode = (s) => /^[A-F0-9]{8}$/.test(s)
+let state,
+  busy = false,
+  subscribed = false,
+  offset = 0,
+  countdown,
+  toast,
+  sound
+function message(text, auto = false) {
+  clearTimeout(toast)
+  notice.textContent = text
+  notice.hidden = !text
+  if (auto) toast = setTimeout(() => message(""), 3200)
 }
-
-function load() {
+function tone(high = false) {
+  if (!sound) return
+  const o = sound.createOscillator(),
+    gain = sound.createGain()
+  o.frequency.value = high ? 784 : 440
+  gain.gain.setValueAtTime(0.09, sound.currentTime)
+  gain.gain.exponentialRampToValueAtTime(0.0001, sound.currentTime + 0.36)
+  o.connect(gain).connect(sound.destination)
+  o.start()
+  o.stop(sound.currentTime + 0.38)
+}
+$("#sound").innerHTML = icon("mute")
+$("#sound").onclick = () => {
+  if (sound) {
+    sound.close()
+    sound = null
+  } else {
+    sound = new AudioContext()
+    tone(true)
+  }
+  $("#sound").innerHTML = icon(sound ? "sound" : "mute")
+  $("#sound").title = sound ? "Ton ausschalten" : "Ton einschalten"
+  $("#sound").setAttribute("aria-label", $("#sound").title)
+}
+$("#full").innerHTML = icon("full")
+$("#full").hidden = !document.fullscreenEnabled
+$("#full").onclick = () =>
+  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+document.onfullscreenchange = () => {
+  $("#full").innerHTML = icon(document.fullscreenElement ? "shrink" : "full")
+}
+function landing() {
+  const last = localStorage.getItem("last-show")
+  main.innerHTML =
+    banner("Game Night", "Setze Chips, gewinne Minispiele und hol dir Platz 1.", "Die Minispiel-Show") +
+    `
+    <div class="entry">
+      <form class="panel" id="join">
+        ${heading("users", "Mitspielen")}
+        <div class="pair">
+          ${field("room", "Spielcode", validCode(invited) ? invited : "", 'maxlength="8" minlength="8" pattern="[a-fA-F0-9]{8}" placeholder="z. B. A1B2C3D4" spellcheck="false" autocapitalize="characters" required')}
+          ${field("name", "Dein Name", "", 'maxlength="32" placeholder="z. B. Alex" autocomplete="nickname" required')}
+        </div>
+        ${nextSubmit("Beitreten")}
+      </form>
+      <section class="panel create">
+        ${heading("host", "Spielleitung")}
+        <p>Erstelle einen Raum, lade deine Freunde ein und steuere die Show.</p>
+        ${button("create", icon("plus") + "Raum erstellen", "secondary")}
+      </section>
+    </div>
+    ${validCode(last) ? `<a class="resume" href="${joinLink(last)}">Zurück zu Raum ${last} ${icon("arrow")}</a>` : ""}`
+}
+let reconnect = false,
+  refreshing = false,
+  again = false
+async function refresh(room = state?.code) {
+  if (!room) return
+  if (refreshing) {
+    again = true
+    return
+  }
+  refreshing = true
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved?.players)) return saved;
-  } catch {
-    // The scoreboard can still be used with storage disabled.
+    do {
+      again = false
+      const start = Date.now()
+      const snapshot = await rpc({ room, tv })
+      if (reconnect) {
+        message("")
+        reconnect = false
+      }
+      if (!snapshot) {
+        if (state) {
+          location.replace("./")
+          return
+        }
+        landing()
+        return
+      }
+      if (state?.revision === snapshot.revision) continue
+      offset = snapshot.now - (Date.now() + start) / 2
+      const changed = state?.stage !== snapshot.stage || state?.num !== snapshot.num
+      const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
+      state = snapshot
+      // An incoming answer must not replace a button under another player's finger.
+      if (
+        !changed &&
+        state.stage === "live" &&
+        state.game.type !== "manual" &&
+        wasAnswering &&
+        state.players.some((p) => p.mine && p.side && !p.answered)
+      ) {
+        const active = activePlayers(state)
+        $(".progress").outerHTML = progress(
+          active.filter((p) => p.answered).length,
+          active.length,
+          "Antworten",
+        )
+        continue
+      }
+      if (!subscribed) {
+        subscribed = true
+        history.replaceState(null, "", joinLink(room, tv))
+        if (!tv) localStorage.setItem("last-show", room)
+        watch(room, () => refresh())
+      }
+      render(changed)
+    } while (again)
+  } catch (e) {
+    if (!state) landing()
+    else reconnect = true
+    message(e.message + (state ? " Erneuter Versuch läuft." : ""), !state)
+  } finally {
+    refreshing = false
   }
-  return exampleRound();
 }
-
-function save() {
-  let stored = false;
+async function send(action, details = {}) {
+  if (busy) return
+  busy = true
+  message("")
+  main.setAttribute("aria-busy", "true")
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    stored = true;
+    const room = details.room || state?.code || ""
+    const data = state ? { ...details, stage: state.stage, num: state.num } : details
+    const code = await rpc({ room, action, data })
+    if (action === "configure") localStorage.setItem("game-plan", JSON.stringify(details.plan))
+    dialog.close()
+    await refresh(code)
+  } catch (e) {
+    if (dialog.open) $("#form-error").textContent = e.message
+    else message(e.message, true)
+    if (state) await refresh()
+  } finally {
+    busy = false
+    main.removeAttribute("aria-busy")
+  }
+}
+function tick() {
+  const remaining = Math.ceil((state.start - Date.now() - offset) / 1000)
+  const counter = $("#countdown")
+  if (!counter) return
+  if (remaining > 0) {
+    if (counter.textContent !== String(remaining)) {
+      counter.textContent = remaining
+      tone()
+    }
+  } else {
+    clearInterval(countdown)
+    if (!counter.hidden && counter.textContent) tone(true)
+    counter.hidden = true
+    $("#question").hidden = false
+  }
+  const score = $("#score button")
+  if (score) score.disabled = remaining > 0
+}
+function render(changed) {
+  clearInterval(countdown)
+  // Keep the current input and focus when another person submits.
+  const inputs = [...main.querySelectorAll("input,select")]
+  const key = (el) =>
+    (el.form?.dataset.id || el.form?.id) +
+    "-" +
+    el.name +
+    "-" +
+    (["radio", "checkbox"].includes(el.type) ? el.value : "")
+  const old = new Map(inputs.map((el) => [key(el), el]))
+  const focus = document.activeElement
+  const oldSelection = focus.type === "text" ? [focus.selectionStart, focus.selectionEnd] : null
+  main.innerHTML = controls(state) + content(state)
+  if (!changed) {
+    for (const el of main.querySelectorAll("input,select")) {
+      const previous = old.get(key(el))
+      if (!previous) continue
+      el.value = previous.value
+      el.checked = previous.checked
+      if (previous === focus) {
+        el.focus({ preventScroll: true })
+        if (oldSelection) el.setSelectionRange(...oldSelection)
+      }
+    }
+  } else {
+    window.scrollTo(0, 0)
+    if (dialog.open) dialog.close()
+    if (["result", "final", "intro"].includes(state.stage)) tone(true)
+  }
+  if ($("#countdown")) {
+    countdown = setInterval(tick, 50)
+    tick()
+  }
+  document.title = state.title + " · " + state.code
+}
+function modal(title, id, body) {
+  dialog.innerHTML = `<form id="${id}">
+    <div class="bar"><h2>${title}</h2>${tool("dismiss", "Schließen", "close", "")}</div>
+    ${body}<p id="form-error" role="alert"></p>${nextSubmit("Speichern")}</form>`
+  dialog.showModal()
+}
+const imageField = (value) =>
+  field(
+    "image",
+    "Bild (optional)",
+    value,
+    'maxlength="500" pattern="(https://|([.]/)?assets/).*" placeholder="https://… oder assets/bild.webp"',
+  )
+function editGame(i) {
+  const game = state.plan.games[i] || templates.manual
+  const options = (set, pick) =>
+    Object.entries(set)
+      .map(([v, text]) => `<option value="${v}" ${v == pick ? "selected" : ""}>${text}</option>`)
+      .join("")
+  modal(
+    i === state.count ? "Spiel hinzufügen" : "Spiel bearbeiten",
+    "game-form",
+    `
+    <input type="hidden" name="index" value="${i}">
+    <label>Spieltyp<select name="type">${options(labelType, game.type)}</select></label>
+    <div id="game-fields"></div>`,
+  )
+  function fields(g) {
+    $("#game-fields").innerHTML = `
+      ${field("title", "Spielname", g.title, 'required maxlength="80"')}
+      <label>Kurzregeln<textarea name="rules" rows="3" maxlength="1000">${esc(g.rules)}</textarea></label>
+      ${imageField(g.image)}
+      ${
+        g.type === "manual"
+          ? `<div class="pair"><label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
+        ${numberField("size", "Personen je Team", g.size, 1, 20)}</div>`
+          : `
+        ${field("question", "Frage", g.question, 'required maxlength="500"')}
+        ${
+          g.type === "estimate"
+            ? field(
+                "answer",
+                "Lösung",
+                g.answer,
+                'type="number" step="any" min="-1000000000000" max="1000000000000" required',
+              )
+            : `
+          <div class="pair">${g.options.map((o, j) => field("option", letters[j], o, 'required maxlength="150"')).join("")}</div>
+          <label>Richtige Antwort<select name="answer">${options(letters, g.answer)}</select></label>`
+        }`
+      }
+      <div class="pair">${numberField("base", "Grundpunkte", g.base, 0, 999)}${numberField("factor", "Multiplikator", g.factor, 1, 100)}</div>
+      <small>Sieg = Grundpunkte + Einsatz × Multiplikator. Nur aktive Spieler verbrauchen ihren Einsatz.</small>`
+    const mode = $("[name=mode]")
+    if (mode) {
+      mode.onchange = () => {
+        $("[name=size]").disabled = mode.value !== "teams"
+      }
+      mode.onchange()
+    }
+  }
+  fields(game)
+  $("[name=type]").onchange = (e) => fields(templates[e.target.value])
+}
+function savePlan(plan) {
+  return send("configure", { plan })
+}
+async function copyLink(screen) {
+  const link = joinLink(state.code, screen, true)
+  try {
+    await navigator.clipboard.writeText(link)
+    message("Link kopiert.", true)
   } catch {
-    // Keep edits in memory if the browser refuses to store them.
+    window.prompt("Link zum Kopieren", link)
   }
-  byId("save-indicator").classList.toggle("unsaved", !stored);
-  byId("save-text").textContent = stored ? "Lokal gespeichert" : "Lokales Speichern nicht verfügbar";
 }
-
-function element(tag, className, content) {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (content !== undefined) node.textContent = content;
-  return node;
-}
-
-function accent(player) {
-  return colors[player.id % colors.length];
-}
-
-function formatChartNumber(value) {
-  return Math.abs(value) >= 10_000 ? compactNumbers.format(value) : numbers.format(value);
-}
-
-function chartScale(players) {
-  let lowest = 0;
-  let highest = 0;
-  for (const { score } of players) {
-    lowest = Math.min(lowest, score);
-    highest = Math.max(highest, score);
-  }
-  const roughStep = Math.max(1, (highest - lowest) / 4);
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const factor = [1, 2, 2.5, 5, 10].find((value) => value * magnitude >= roughStep);
-  const step = Math.ceil(factor * magnitude);
-  const minimum = Math.floor(lowest / step) * step;
-  const maximum = Math.max(step + minimum, Math.ceil(highest / step) * step);
-  const position = (value) => 100 * (maximum - value) / (maximum - minimum);
-  return { minimum, maximum, step, position };
-}
-
-function renderChart(players) {
-  chart.replaceChildren();
-  if (!players.length) {
-    chart.removeAttribute("role");
-    chart.removeAttribute("aria-label");
-    const empty = element("div", "chart-empty");
-    const icon = document.querySelector(".chart-panel .section-icon").cloneNode(true);
-    empty.append(icon, element("strong", "", "Noch keine Spieler"), element("p", "", "Füge Spieler hinzu, um zu starten."));
-    chart.append(empty);
-    return;
-  }
-
-  chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", "Säulendiagramm. " + players.map(({ name, score }) =>
-    `${name}: ${numbers.format(score)} Punkte`).join(", "));
-
-  const { minimum, maximum, step, position } = chartScale(players);
-  const plot = element("div", "chart-plot");
-  const axis = element("div", "axis");
-  const scroll = element("div", "chart-scroll");
-  const content = element("div", "chart-content");
-  const grid = element("div", "grid-lines");
-  const columns = element("div", "columns");
-  content.style.setProperty("--players", players.length);
-  for (let score = maximum; score >= minimum; score -= step) {
-    const tick = element("span", "tick-label", formatChartNumber(score));
-    const line = element("span", score === 0 ? "grid-line zero" : "grid-line");
-    const top = `${position(score)}%`;
-    tick.style.setProperty("--position", top);
-    line.style.setProperty("--position", top);
-    axis.append(tick);
-    grid.append(line);
-  }
-  for (const player of players) {
-    const column = element("div", "column");
-    const track = element("div", "bar-track");
-    const valuePosition = position(player.score);
-    const zero = position(0);
-    const height = Math.abs(zero - valuePosition);
-    column.style.setProperty("--accent", accent(player));
-    if (player.score !== 0) {
-      const bar = element("span", player.score < 0 ? "bar negative" : "bar");
-      bar.style.setProperty("--bar-top", `${Math.min(zero, valuePosition)}%`);
-      bar.style.setProperty("--bar-height", `${height}%`);
-      track.append(bar);
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-act]")
+  if (!btn || busy) return
+  const { act, index, value, id } = btn.dataset
+  const i = Number(index)
+  const plan = structuredClone(state?.plan)
+  const games = plan?.games
+  const player = state?.players.find((p) => p.id === index)
+  switch (act) {
+    case "create": {
+      const saved = localStorage.getItem("game-plan")
+      if (
+        saved &&
+        confirm(
+          "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit den drei Beispielspielen.",
+        )
+      ) {
+        return send("create", JSON.parse(saved))
+      }
+      return send("create", defaultPlan)
     }
-    const value = element("span", "column-value", formatChartNumber(player.score));
-    if (player.score < 0) {
-      if (valuePosition > 91 && height >= 9) value.classList.add("inside");
-      else if (valuePosition <= 91) value.classList.add("below");
-    }
-    value.style.setProperty("--value-position", `${valuePosition}%`);
-    value.title = numbers.format(player.score);
-    track.append(value);
-    const name = element("span", "column-name", player.name);
-    name.title = player.name;
-    column.append(track, name);
-    columns.append(column);
-  }
-  content.append(grid, columns);
-  scroll.append(content);
-  plot.append(axis, scroll);
-  chart.append(plot);
-}
-
-function renderRows(ranks) {
-  const focused = document.activeElement.closest("#player-rows button");
-  const focusedId = focused?.closest("tr").dataset.playerId;
-  const template = byId("player-row");
-  const fragment = document.createDocumentFragment();
-
-  for (const player of state.players) {
-    const rank = ranks.get(player.id);
-    const row = template.content.firstElementChild.cloneNode(true);
-    row.dataset.playerId = player.id;
-    row.dataset.rank = rank;
-    row.style.setProperty("--accent", accent(player));
-    row.querySelector(".rank-badge").textContent = rank;
-    row.querySelector(".avatar").textContent = Array.from(player.name)[0].toLocaleUpperCase("de-DE");
-    const name = row.querySelector(".player-name");
-    name.textContent = player.name;
-    name.title = player.name;
-    row.querySelector(".point-total").textContent = numbers.format(player.score);
-
-    const labels = {
-      adjust: `Punkte für ${player.name} ändern. Aktuell: ${numbers.format(player.score)}`,
-      subtract: `Einen Punkt von ${player.name} abziehen`,
-      add: `${player.name} einen Punkt geben`,
-      remove: `${player.name} entfernen`,
-    };
-    for (const button of row.querySelectorAll("button")) {
-      button.setAttribute("aria-label", labels[button.dataset.action]);
-      button.title = labels[button.dataset.action];
-    }
-    fragment.append(row);
-  }
-  rows.replaceChildren(fragment);
-  if (focused) focusPlayerAction(focusedId, focused.dataset.action);
-}
-
-function render() {
-  const players = [...state.players].sort((first, second) => second.score - first.score);
-  const count = players.length;
-  byId("player-count").textContent = `${count} Spieler`;
-  byId("restart").disabled = count === 0;
-  byId("standings-table").hidden = count === 0;
-  byId("table-empty").hidden = count > 0;
-  byId("round-description").textContent = state.example
-    ? "Beispielrunde · Starte mit „Neue Runde“"
-    : "Spielstand für euren Minigame-Abend";
-
-  const first = players[0];
-  byId("leader").hidden = !first;
-  if (first) {
-    const tied = players.filter((player) => player.score === first.score).length;
-    const label = tied > 1 ? `${tied} Spieler gleichauf` : `${first.name} führt`;
-    byId("leader-text").textContent = label;
-    byId("leader").title = label;
-  }
-  renderChart(players);
-  const ranks = new Map();
-  let rank = 0;
-  players.forEach((player, index) => {
-    if (player.score !== players[index - 1]?.score) rank = index + 1;
-    ranks.set(player.id, rank);
-  });
-  renderRows(ranks);
-}
-
-function commit(message) {
-  save();
-  render();
-  announcement.textContent = message;
-}
-
-function focusPlayerAction(id, action) {
-  rows.querySelector(`[data-player-id="${id}"] [data-action="${action}"]`)?.focus({ preventScroll: true });
-}
-
-function changeScore(player, difference) {
-  const score = player.score + difference;
-  if (Math.abs(score) > maxScore) return false;
-  player.score = score;
-  commit(`${player.name} hat jetzt ${numbers.format(score)} Punkte.`);
-  return true;
-}
-
-function askConfirmation(title, description, label, action) {
-  byId("confirm-title").textContent = title;
-  byId("confirm-description").textContent = description;
-  byId("confirm-action").textContent = label;
-  confirmAction = action;
-  confirmDialog.showModal();
-}
-
-byId("add-player").addEventListener("click", () => {
-  nameInput.value = "";
-  nameInput.setCustomValidity("");
-  playerDialog.showModal();
-});
-
-nameInput.addEventListener("input", () => nameInput.setCustomValidity(""));
-byId("save-player").addEventListener("click", () => {
-  const name = nameInput.value.trim();
-  if (!name) {
-    nameInput.setCustomValidity("Bitte gib einen Namen ein.");
-    nameInput.reportValidity();
-    return;
-  }
-  const id = state.players.reduce((largest, player) => Math.max(largest, player.id), -1) + 1;
-  state.players.push({ id, name, score: 0 });
-  playerDialog.close();
-  commit(`${name} wurde hinzugefügt.`);
-});
-
-rows.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
-  const id = Number(button.closest("tr").dataset.playerId);
-  const player = state.players.find((entry) => entry.id === id);
-  switch (button.dataset.action) {
-    case "add":
-    case "subtract": {
-      const delta = button.dataset.action === "add" ? 1 : -1;
-      if (!changeScore(player, delta)) announcement.textContent = "Die Punktegrenze ist erreicht.";
-      break;
+    case "copy":
+    case "copy-tv":
+      return copyLink(act === "copy-tv")
+    case "dismiss":
+      return dialog.close()
+    case "remove":
+      if (confirm(player.name + " entfernen?")) send("remove", { id: index })
+      return
+    case "settings":
+      return modal(
+        "Show anpassen",
+        "settings",
+        field("title", "Showtitel", plan.title, 'required maxlength="60"') +
+          imageField(plan.image) +
+          numberField("chips", "Startchips pro Person", plan.chips, 1, 99999),
+      )
+    case "new":
+    case "edit":
+      return editGame(act === "new" ? games.length : i)
+    case "delete":
+      if (!confirm(games[i].title + " entfernen?")) return
+      games.splice(i, 1)
+      return savePlan(plan)
+    case "shuffle":
+      for (let j = games.length - 1; j > 0; j--) {
+        const k = Math.floor(Math.random() * (j + 1))
+        ;[games[j], games[k]] = [games[k], games[j]]
+      }
+      return savePlan(plan)
+    case "up":
+    case "down": {
+      const j = act === "up" ? i - 1 : i + 1
+      ;[games[i], games[j]] = [games[j], games[i]]
+      return savePlan(plan)
     }
     case "adjust":
-      adjustedPlayer = player;
-      pointsAmount.value = "1";
-      pointsError.hidden = true;
-      byId("points-player").textContent = `${player.name} · ${numbers.format(player.score)} Punkte`;
-      pointsDialog.showModal();
-      pointsAmount.select();
-      break;
-    case "remove":
-      askConfirmation("Spieler entfernen?", `„${player.name}“ und der Punktestand werden gelöscht.`, "Entfernen", () => {
-        state.players = state.players.filter((entry) => entry.id !== id);
-        commit(`${player.name} wurde entfernt.`);
-        byId("add-player").focus();
-      });
-      break;
+      return modal(
+        "Spielstand korrigieren",
+        "adjust",
+        `<input type="hidden" name="id" value="${index}">${playerBadge(player)}` +
+          numberField("chips", "Chips", player.chips, 0, 99999) +
+          numberField("points", "Punkte", player.points, 0, 999999999),
+      )
+    case "answer":
+      return send("answer", { value: Number(value), id })
+    case "close":
+      if (state.players.some((p) => !p.submitted) && !confirm("Fehlende Spieler aussetzen lassen?")) return
+      break
+    case "skip":
+      if (!confirm("Spiel ohne Wertung überspringen?")) return
+      break
+    case "restart":
+      if (!confirm("Diese Runde neu starten? Alle Gebote und Antworten dieser Runde verfallen.")) return
+      break
+    case "finish":
+      if (state.num < state.count && !confirm("Show jetzt beenden und die Sieger küren?")) return
+      break
   }
-});
-
-function applyPoints(direction) {
-  if (!pointsAmount.reportValidity()) return;
-  const delta = pointsAmount.valueAsNumber * direction;
-  if (Math.abs(adjustedPlayer.score + delta) > maxScore) {
-    pointsError.textContent = `Der Punktestand darf höchstens ${numbers.format(maxScore)} Punkte im Plus oder Minus betragen.`;
-    pointsError.hidden = false;
-    return;
-  }
-  pointsDialog.close();
-  changeScore(adjustedPlayer, delta);
-  focusPlayerAction(adjustedPlayer.id, "adjust");
-}
-
-byId("subtract-points").addEventListener("click", () => applyPoints(-1));
-byId("add-points").addEventListener("click", () => applyPoints(1));
-
-for (const [input, buttonId] of [[nameInput, "save-player"], [pointsAmount, "add-points"]]) {
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) byId(buttonId).click();
-  });
-}
-
-byId("restart").addEventListener("click", () => {
-  askConfirmation("Neue Runde starten?", "Alle Spieler und Punkte dieser Runde werden gelöscht.", "Runde starten", () => {
-    state = { example: false, players: [] };
-    commit("Eine neue Runde wurde gestartet.");
-    byId("add-player").focus();
-  });
-});
-
-byId("confirm-action").addEventListener("click", () => {
-  confirmDialog.close();
-  confirmAction();
-});
-
-for (const button of document.querySelectorAll("[data-close]")) {
-  button.addEventListener("click", () => button.closest("dialog").close());
-}
-
-function updatePresentation() {
-  const active = Boolean(document.fullscreenElement) || presentationFallback;
-  document.body.classList.toggle("presentation", active);
-  fullscreen.querySelector("use").setAttribute("href", active ? "#i-collapse" : "#i-expand");
-  fullscreen.querySelector("span").textContent = active ? "Vollbild beenden" : "Vollbild";
-}
-
-fullscreen.addEventListener("click", async () => {
-  if (document.fullscreenElement) {
-    await document.exitFullscreen();
-  } else if (presentationFallback) {
-    presentationFallback = false;
-  } else {
-    try {
-      await document.documentElement.requestFullscreen();
-    } catch {
-      presentationFallback = true;
+  send(act)
+})
+document.addEventListener("submit", (event) => {
+  event.preventDefault()
+  const form = event.target
+  const fd = new FormData(form),
+    data = Object.fromEntries(fd)
+  const plan = structuredClone(state?.plan)
+  switch (form.getAttribute("id")) {
+    case "join":
+      return send("join", { room: data.room.toUpperCase(), name: data.name.trim() })
+    case "settings":
+      return savePlan({ ...plan, ...data, chips: Number(data.chips) })
+    case "game-form": {
+      const { index, option, ...g } = data
+      g.size = Number(g.size || 1)
+      g.mode = g.mode || "all"
+      g.base = Number(g.base)
+      g.factor = Number(g.factor)
+      if (g.type !== "manual") g.answer = Number(g.answer)
+      if (g.type === "quiz") g.options = fd.getAll("option")
+      plan.games[index] = g
+      return savePlan(plan)
     }
+    case "play":
+      return send("play", { sides: data })
+    case "score":
+      if (
+        state.game.type !== "manual" &&
+        activePlayers(state).some((p) => !p.answered) &&
+        !confirm("Es fehlen Antworten. Trotzdem auswerten?")
+      )
+        return
+      return send("score", { ...data, winners: fd.getAll("winner") })
+    case "adjust":
+      return send("adjust", data)
+    case "add":
+      form.reset()
+      return send("add", data)
+    default:
+      return send(form.dataset.submit, { id: form.dataset.id, value: data.value })
   }
-  updatePresentation();
-});
-
-document.addEventListener("fullscreenchange", updatePresentation);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && presentationFallback) {
-    presentationFallback = false;
-    updatePresentation();
-  }
-});
-
-save();
-render();
+})
+document.body.classList.toggle("tv", tv)
+if (validCode(invited)) refresh(invited)
+else landing()
