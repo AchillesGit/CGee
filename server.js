@@ -46,8 +46,12 @@ const server = http.createServer(async (req, res) => {
       req.setEncoding("utf8")
       for await (const part of req) {
         body += part
-        if (body.length > 250000) {
-          res.writeHead(413).end()
+        if (body.length > 4500000) {
+          res
+            .writeHead(413, { "Content-Type": "application/json" })
+            .end(
+              JSON.stringify({ error: "Spielplan zu groß. Bitte verwende kleinere Bilder oder Bildlinks." }),
+            )
           return
         }
       }
@@ -70,7 +74,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (
-      !/^\/(app\.js|views\.js|games\.js|connection\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
+      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
         pathname,
       )
     ) {
@@ -88,7 +92,7 @@ const server = http.createServer(async (req, res) => {
 const port = Number(process.env.PORT || 3000)
 server.listen(port, "0.0.0.0", () => {
   for (const nic of addresses) {
-    console.log(`Spielabend · http://${nic.address}:${port}/`)
+    console.log(`GeeAwards · http://${nic.address}:${port}/`)
   }
 })
 async function shutdown() {

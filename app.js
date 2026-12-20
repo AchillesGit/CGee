@@ -1,24 +1,22 @@
 import {
-  esc,
   joinLink,
   icon,
   button,
-  tool,
   heading,
-  banner,
+  emblem,
+  ornament,
   field,
   numberField,
   nextSubmit,
   playerBadge,
-  letters,
-  labelType,
   progress,
   activePlayers,
   controls,
   content,
 } from "./views.js"
 import { rpc, watch } from "./connection.js"
-import { templates, defaultPlan } from "./games.js"
+import { defaultPlan, upgradePlan } from "./games.js"
+import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
 const $ = (s) => document.querySelector(s)
 const main = $("main"),
   dialog = $("#editor"),
@@ -51,6 +49,11 @@ function tone(high = false) {
   o.start()
   o.stop(sound.currentTime + 0.38)
 }
+const rules = $("#rules")
+$("#guide").insertAdjacentHTML("afterbegin", icon("book"))
+$("#guide").onclick = () => rules.showModal()
+$("#rules .icon").innerHTML = icon("close")
+rules.querySelectorAll("button").forEach((btn) => (btn.onclick = () => rules.close()))
 $("#sound").innerHTML = icon("mute")
 $("#sound").onclick = () => {
   if (sound) {
@@ -70,12 +73,18 @@ $("#full").onclick = () =>
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 document.onfullscreenchange = () => {
   $("#full").innerHTML = icon(document.fullscreenElement ? "shrink" : "full")
+  $("#full").title = document.fullscreenElement ? "Vollbild verlassen" : "Vollbild"
+  $("#full").setAttribute("aria-label", $("#full").title)
 }
 function landing() {
   const last = localStorage.getItem("last-show")
-  main.innerHTML =
-    banner("Game Night", "Setze Chips, gewinne Minispiele und hol dir Platz 1.", "Die Minispiel-Show") +
-    `
+  document.body.classList.add("home")
+  main.innerHTML = `
+    <section class="welcome">
+      ${emblem}
+      <h1>GeeAwards</h1>
+      <p class="kicker">Die Minispiel-Show</p>
+    </section>
     <div class="entry">
       <form class="panel" id="join">
         ${heading("users", "Mitspielen")}
@@ -87,11 +96,11 @@ function landing() {
       </form>
       <section class="panel create">
         ${heading("host", "Spielleitung")}
-        <p>Erstelle einen Raum, lade deine Freunde ein und steuere die Show.</p>
+        <p>Erstelle einen Raum, lade deine Freunde ein und führe durch die Show.</p>
         ${button("create", icon("plus") + "Raum erstellen", "secondary")}
       </section>
     </div>
-    ${validCode(last) ? `<a class="resume" href="${joinLink(last)}">Zurück zu Raum ${last} ${icon("arrow")}</a>` : ""}`
+    ${validCode(last) ? `<a class="resume" href="${joinLink(last)}">Zurück zu Raum ${last} ${icon("arrow")}</a>` : ornament}`
 }
 let reconnect = false,
   refreshing = false,
@@ -107,7 +116,7 @@ async function refresh(room = state?.code) {
     do {
       again = false
       const start = Date.now()
-      const snapshot = await rpc({ room, tv })
+      const snapshot = await rpc({ room, tv, known_revision: state?.revision ?? null })
       if (reconnect) {
         message("")
         reconnect = false
@@ -122,14 +131,18 @@ async function refresh(room = state?.code) {
       }
       if (state?.revision === snapshot.revision) continue
       offset = snapshot.now - (Date.now() + start) / 2
-      const changed = state?.stage !== snapshot.stage || state?.num !== snapshot.num
+      const changed =
+        state?.stage !== snapshot.stage ||
+        state?.num !== snapshot.num ||
+        state?.questionNo !== snapshot.questionNo
+      if (snapshot.buzzerId && snapshot.buzzerId !== state?.buzzerId) tone(true)
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
       state = snapshot
       // An incoming answer must not replace a button under another player's finger.
       if (
         !changed &&
         state.stage === "live" &&
-        state.game.type !== "manual" &&
+        ["quiz", "estimate"].includes(state.game.type) &&
         wasAnswering &&
         state.players.some((p) => p.mine && p.side && !p.answered)
       ) {
@@ -164,9 +177,26 @@ async function send(action, details = {}) {
   main.setAttribute("aria-busy", "true")
   try {
     const room = details.room || state?.code || ""
-    const data = state ? { ...details, stage: state.stage, num: state.num } : details
+    const data = state
+      ? {
+          ...details,
+          stage: state.stage,
+          num: state.num,
+          questionNo: state.questionNo,
+          attempt: state.attempt,
+        }
+      : details
     const code = await rpc({ room, action, data })
-    if (action === "configure") localStorage.setItem("game-plan", JSON.stringify(details.plan))
+    if (action === "configure") {
+      try {
+        localStorage.setItem("game-plan", JSON.stringify(details.plan))
+      } catch {
+        message(
+          "Der Raum wurde gespeichert. Für eine lokale Plankopie reicht der Browserspeicher nicht.",
+          true,
+        )
+      }
+    }
     dialog.close()
     await refresh(code)
   } catch (e) {
@@ -193,8 +223,8 @@ function tick() {
     counter.hidden = true
     $("#question").hidden = false
   }
-  const score = $("#score button")
-  if (score) score.disabled = remaining > 0
+  const score = $("#score")
+  if (score) score.hidden = remaining > 0
 }
 function render(changed) {
   clearInterval(countdown)
@@ -209,6 +239,8 @@ function render(changed) {
   const old = new Map(inputs.map((el) => [key(el), el]))
   const focus = document.activeElement
   const oldSelection = focus.type === "text" ? [focus.selectionStart, focus.selectionEnd] : null
+  document.body.classList.remove("home")
+  main.dataset.stage = state.stage
   main.innerHTML = controls(state) + content(state)
   if (!changed) {
     for (const el of main.querySelectorAll("input,select")) {
@@ -224,77 +256,14 @@ function render(changed) {
   } else {
     window.scrollTo(0, 0)
     if (dialog.open) dialog.close()
-    if (["result", "final", "intro"].includes(state.stage)) tone(true)
+    if (rules.open) rules.close()
+    if (["result", "review", "final", "intro"].includes(state.stage)) tone(true)
   }
   if ($("#countdown")) {
     countdown = setInterval(tick, 50)
     tick()
   }
-  document.title = state.title + " · " + state.code
-}
-function modal(title, id, body) {
-  dialog.innerHTML = `<form id="${id}">
-    <div class="bar"><h2>${title}</h2>${tool("dismiss", "Schließen", "close", "")}</div>
-    ${body}<p id="form-error" role="alert"></p>${nextSubmit("Speichern")}</form>`
-  dialog.showModal()
-}
-const imageField = (value) =>
-  field(
-    "image",
-    "Bild (optional)",
-    value,
-    'maxlength="500" pattern="(https://|([.]/)?assets/).*" placeholder="https://… oder assets/bild.webp"',
-  )
-function editGame(i) {
-  const game = state.plan.games[i] || templates.manual
-  const options = (set, pick) =>
-    Object.entries(set)
-      .map(([v, text]) => `<option value="${v}" ${v == pick ? "selected" : ""}>${text}</option>`)
-      .join("")
-  modal(
-    i === state.count ? "Spiel hinzufügen" : "Spiel bearbeiten",
-    "game-form",
-    `
-    <input type="hidden" name="index" value="${i}">
-    <label>Spieltyp<select name="type">${options(labelType, game.type)}</select></label>
-    <div id="game-fields"></div>`,
-  )
-  function fields(g) {
-    $("#game-fields").innerHTML = `
-      ${field("title", "Spielname", g.title, 'required maxlength="80"')}
-      <label>Kurzregeln<textarea name="rules" rows="3" maxlength="1000">${esc(g.rules)}</textarea></label>
-      ${imageField(g.image)}
-      ${
-        g.type === "manual"
-          ? `<div class="pair"><label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
-        ${numberField("size", "Personen je Team", g.size, 1, 20)}</div>`
-          : `
-        ${field("question", "Frage", g.question, 'required maxlength="500"')}
-        ${
-          g.type === "estimate"
-            ? field(
-                "answer",
-                "Lösung",
-                g.answer,
-                'type="number" step="any" min="-1000000000000" max="1000000000000" required',
-              )
-            : `
-          <div class="pair">${g.options.map((o, j) => field("option", letters[j], o, 'required maxlength="150"')).join("")}</div>
-          <label>Richtige Antwort<select name="answer">${options(letters, g.answer)}</select></label>`
-        }`
-      }
-      <div class="pair">${numberField("base", "Grundpunkte", g.base, 0, 999)}${numberField("factor", "Multiplikator", g.factor, 1, 100)}</div>
-      <small>Sieg = Grundpunkte + Einsatz × Multiplikator. Nur aktive Spieler verbrauchen ihren Einsatz.</small>`
-    const mode = $("[name=mode]")
-    if (mode) {
-      mode.onchange = () => {
-        $("[name=size]").disabled = mode.value !== "teams"
-      }
-      mode.onchange()
-    }
-  }
-  fields(game)
-  $("[name=type]").onchange = (e) => fields(templates[e.target.value])
+  document.title = (state.title === "GeeAwards" ? "" : state.title + " · ") + "GeeAwards · " + state.code
 }
 function savePlan(plan) {
   return send("configure", { plan })
@@ -308,7 +277,7 @@ async function copyLink(screen) {
     window.prompt("Link zum Kopieren", link)
   }
 }
-document.addEventListener("click", (event) => {
+main.addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-act]")
   if (!btn || busy) return
   const { act, index, value, id } = btn.dataset
@@ -322,32 +291,24 @@ document.addEventListener("click", (event) => {
       if (
         saved &&
         confirm(
-          "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit den drei Beispielspielen.",
+          "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit den Beispielspielen.",
         )
       ) {
-        return send("create", JSON.parse(saved))
+        return send("create", upgradePlan(JSON.parse(saved)))
       }
       return send("create", defaultPlan)
     }
     case "copy":
     case "copy-tv":
       return copyLink(act === "copy-tv")
-    case "dismiss":
-      return dialog.close()
     case "remove":
       if (confirm(player.name + " entfernen?")) send("remove", { id: index })
       return
     case "settings":
-      return modal(
-        "Show anpassen",
-        "settings",
-        field("title", "Showtitel", plan.title, 'required maxlength="60"') +
-          imageField(plan.image) +
-          numberField("chips", "Startchips pro Person", plan.chips, 1, 99999),
-      )
+      return editShow(plan)
     case "new":
     case "edit":
-      return editGame(act === "new" ? games.length : i)
+      return editGame(plan, act === "new" ? games.length : i)
     case "delete":
       if (!confirm(games[i].title + " entfernen?")) return
       games.splice(i, 1)
@@ -372,6 +333,8 @@ document.addEventListener("click", (event) => {
           numberField("chips", "Chips", player.chips, 0, 99999) +
           numberField("points", "Punkte", player.points, 0, 999999999),
       )
+    case "buzz":
+      return send("buzz", { id })
     case "answer":
       return send("answer", { value: Number(value), id })
     case "close":
@@ -381,7 +344,7 @@ document.addEventListener("click", (event) => {
       if (!confirm("Spiel ohne Wertung überspringen?")) return
       break
     case "restart":
-      if (!confirm("Diese Runde neu starten? Alle Gebote und Antworten dieser Runde verfallen.")) return
+      if (!confirm("Dieses Spiel neu starten? Alle Gebote und Antworten dieses Spiels verfallen.")) return
       break
     case "finish":
       if (state.num < state.count && !confirm("Show jetzt beenden und die Sieger küren?")) return
@@ -399,28 +362,28 @@ document.addEventListener("submit", (event) => {
     case "join":
       return send("join", { room: data.room.toUpperCase(), name: data.name.trim() })
     case "settings":
-      return savePlan({ ...plan, ...data, chips: Number(data.chips) })
-    case "game-form": {
-      const { index, option, ...g } = data
-      g.size = Number(g.size || 1)
-      g.mode = g.mode || "all"
-      g.base = Number(g.base)
-      g.factor = Number(g.factor)
-      if (g.type !== "manual") g.answer = Number(g.answer)
-      if (g.type === "quiz") g.options = fd.getAll("option")
-      plan.games[index] = g
+      return savePlan({ ...plan, ...readShow(form) })
+    case "game-form":
+      plan.games[data.index] = readGame(form)
       return savePlan(plan)
-    }
     case "play":
       return send("play", { sides: data })
     case "score":
+      if (state.game.type === "buzzer") {
+        if (state.buzzerId) {
+          const verdict = event.submitter?.dataset.verdict
+          if (!verdict) return
+          return send("judge", { ...data, id: state.buzzerId, correct: verdict === "correct" })
+        }
+        if (!confirm("Frage ohne richtige Antwort beenden?")) return
+      }
       if (
-        state.game.type !== "manual" &&
+        ["quiz", "estimate"].includes(state.game.type) &&
         activePlayers(state).some((p) => !p.answered) &&
         !confirm("Es fehlen Antworten. Trotzdem auswerten?")
       )
         return
-      return send("score", { ...data, winners: fd.getAll("winner") })
+      return send("score", { ...data, winners: fd.getAll("winner"), places: data })
     case "adjust":
       return send("adjust", data)
     case "add":

@@ -1,41 +1,79 @@
+const scoring = { base: 1, factor: 2, prize: 20, tiered: false }
 export const templates = {
   manual: {
+    ...scoring,
     title: "Bierpong",
     type: "manual",
     mode: "teams",
     size: 2,
-    base: 1,
-    factor: 2,
     rules:
       "Werft abwechselnd auf die Becher des anderen Teams. Jeder Treffer nimmt einen Becher aus dem Spiel. Wer zuerst alle Becher trifft, gewinnt.",
   },
   quiz: {
+    ...scoring,
     title: "Blamieren oder Kassieren",
     type: "quiz",
     mode: "all",
     size: 1,
-    base: 1,
-    factor: 2,
-    rules:
-      "Alle spielen gleichzeitig. Tippe auf deinem Handy die richtige Antwort an. Die schnellste richtige Antwort gewinnt.",
-    question: "Welcher Planet hat die kürzeste Umlaufzeit um die Sonne?",
-    options: ["Venus", "Merkur", "Mars", "Jupiter"],
-    answer: 1,
+    rules: "Tippe möglichst schnell auf die richtige Antwort.",
+    questions: [
+      {
+        question: "Welcher Planet hat die kürzeste Umlaufzeit um die Sonne?",
+        options: ["Venus", "Merkur", "Mars", "Jupiter"],
+        answer: 1,
+      },
+    ],
   },
   estimate: {
+    ...scoring,
     title: "Auf den Punkt",
     type: "estimate",
     mode: "all",
     size: 1,
-    base: 1,
-    factor: 2,
+    rules: "Gib deine Schätzung als Zahl ein. Je näher du dran bist, desto besser.",
+    questions: [
+      {
+        question: "Wie viele Kilometer misst der Erdumfang am Äquator, auf ganze Kilometer gerundet?",
+        answer: 40075,
+      },
+    ],
+  },
+  buzzer: {
+    ...scoring,
+    title: "Am Drücker",
+    type: "buzzer",
+    mode: "all",
+    size: 1,
     rules:
-      "Gib deine Schätzung als Zahl ein. Wer am nächsten dran ist, gewinnt. Bei Gleichstand gewinnen alle gleich nahen Tipps.",
-    question: "Wie viele Kilometer misst der Erdumfang am Äquator, auf ganze Kilometer gerundet?",
-    answer: 40075,
+      "Buzzere, sobald du die Lösung weißt. Wer zuerst buzzert, antwortet laut. Die Spielleitung entscheidet.",
+    questions: [{ question: "Wie heißt die Hauptstadt von Kanada?", answer: "Ottawa" }],
   },
 }
-export const defaultPlan = { title: "Game Night", chips: 100, image: "", games: Object.values(templates) }
+export const defaultPrizes = [30, 15, 5].map((value) => ({
+  title: "Sachpreis · ca. " + value + " €",
+  image: "",
+}))
+export const defaultPlan = {
+  title: "GeeAwards",
+  chips: 100,
+  image: "",
+  prizes: defaultPrizes,
+  games: Object.values(templates),
+}
+
+// Plans saved by the original single-question editor can still be reused.
+export function upgradePlan(plan) {
+  return {
+    ...plan,
+    title: plan.title === "Game Night" ? "GeeAwards" : plan.title,
+    prizes: plan.prizes ?? defaultPrizes,
+    games: plan.games.map(({ question, answer, options, ...g }) => ({
+      ...scoring,
+      ...g,
+      ...(question ? { questions: [{ question, answer, options }] } : {}),
+    })),
+  }
+}
 export function formatMode(g) {
   if (g.mode === "all") return "Alle gegen alle"
   if (g.mode === "solo") return "Einer gegen alle"

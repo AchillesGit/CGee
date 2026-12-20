@@ -3,27 +3,60 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#081715" />
+    <meta name="theme-color" content="#041a13" />
     <meta name="referrer" content="no-referrer" />
-    <title>Spielabend · Game Night</title>
+    <title>GeeAwards</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="./assets/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/dm-serif-display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./styles.css" />
     <script type="module" src="./app.js"></script>
   </head>
   <body>
     <header>
-      <nav>
-        <a class="brand" href="./"><img src="./favicon.svg" width="34" height="34" alt="" />Spielabend</a>
+      <nav aria-label="Show">
+        <a class="brand" href="./"
+          ><img src="./assets/wreath.webp" width="46" height="46" alt="" />GeeAwards</a
+        >
         <div class="tools">
+          <button id="guide" aria-haspopup="dialog" aria-controls="rules" title="Spielregeln">
+            Spielregeln
+          </button>
           <button id="sound" class="icon" title="Ton einschalten" aria-label="Ton einschalten"></button>
           <button id="full" class="icon" title="Vollbild" aria-label="Vollbild"></button>
         </div>
       </nav>
     </header>
     <div id="notice" role="alert" hidden></div>
-    <main><p>Spielabend wird geladen …</p></main>
+    <main><p>GeeAwards wird geladen …</p></main>
     <dialog id="editor"></dialog>
+    <dialog id="rules" aria-labelledby="rules-title">
+      <div class="bar">
+        <h2 id="rules-title">Spielregeln</h2>
+        <button class="icon" aria-label="Schließen"></button>
+      </div>
+      <ol>
+        <li>
+          <strong>Der Show beitreten</strong>Scanne den QR-Code oder gib den Spielcode und deinen Namen ein.
+          Die Spielleitung startet die Show.
+        </li>
+        <li>
+          <strong>Chips setzen</strong>Bei Teamspielen setzt du einmal pro Spiel. Meist reichen 5 bis 20
+          Chips. Ohne Guthaben hast du einen Freichip. Bei „Alle gegen alle“ spielt ihr ohne Einsatz.
+        </li>
+        <li>
+          <strong>Punkte sammeln</strong>Im Quiz zählt die schnellste richtige Antwort, beim Schätzen der
+          genaueste Tipp. Im Team zählt die beste Antwort pro Frage. Beim Buzzern antwortest du laut. Liegt
+          ihr falsch, dürfen bei dieser Frage nur die anderen weiterbuzzern.
+        </li>
+        <li>
+          <strong>Den Pokal gewinnen</strong>Eine Fragenserie wird zusammen gewertet. Bei gestaffelten
+          Gewinnen bekommt Platz 2 die Hälfte und Platz 3 ein Viertel der Punkte. Wer am Ende die meisten
+          Punkte hat, gewinnt.
+        </li>
+      </ol>
+      <button class="primary">Verstanden</button>
+    </dialog>
     <noscript>Aktiviere JavaScript, um mitzuspielen.</noscript>
   </body>
 </html>

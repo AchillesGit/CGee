@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test"
 import assert from "node:assert/strict"
 import { database } from "../database.js"
-import { defaultPlan, rank, templates } from "../games.js"
+import { defaultPlan, rank, templates, upgradePlan } from "../games.js"
 
 let db
 before(async () => {
@@ -14,11 +14,15 @@ after(async () => {
 async function setup(game, names = ["Lea", "Tom", "Kai"]) {
   const host = crypto.randomUUID(),
     ids = names.map(() => crypto.randomUUID())
-  const room = await db.rpc(host, { room: "", action: "create", data: { ...defaultPlan, games: [game] } })
-  const read = (id = host, tv = false) => db.rpc(id, { room, tv })
+  const room = await db.rpc(host, {
+    room: "",
+    action: "create",
+    data: { ...defaultPlan, games: [game].flat() },
+  })
+  const read = (id = host, tv = false, known_revision = null) => db.rpc(id, { room, tv, known_revision })
   async function doAction(action, detail = {}, actor = host) {
-    const { num, stage } = await read()
-    return db.rpc(actor, { room, action, data: { num, stage, ...detail } })
+    const { num, stage, questionNo, attempt } = await read()
+    return db.rpc(actor, { room, action, data: { num, stage, questionNo, attempt, ...detail } })
   }
   for (const [i, name] of names.entries()) await doAction("join", { name }, ids[i])
   async function bid(values) {
@@ -26,16 +30,25 @@ async function setup(game, names = ["Lea", "Tom", "Kai"]) {
     await doAction("bet")
     for (const [i, value] of values.entries()) await doAction("bid", { value }, ids[i])
   }
-  return { host, ids, read, doAction, bid }
+  async function playTeams(values) {
+    await bid(values)
+    await doAction("close")
+    const sides = Object.fromEntries((await read()).players.map((p) => [p.id, p.side]))
+    await doAction("play", { sides })
+  }
+  return { host, ids, read, doAction, bid, playTeams }
 }
 
 test("Room roles, hidden bids and validation", async () => {
-  const { host, read, doAction, ids, bid } = await setup(templates.quiz)
+  const { host, read, doAction, ids, bid } = await setup({ ...templates.quiz, mode: "teams" })
   assert.equal(await read(crypto.randomUUID()), null)
   assert.equal((await read(host, true)).plan, null)
+  const { revision } = await read()
+  assert.deepEqual(await read(host, false, revision), { revision })
   await assert.rejects(doAction("join", { name: "lEA" }, crypto.randomUUID()), /vergeben/)
   await assert.rejects(doAction("next", {}, ids[1]), /Spielleitung/)
   await bid([17])
+  assert.equal((await read(host, false, revision)).stage, "bet")
   await assert.rejects(doAction("join", { name: "Late" }, crypto.randomUUID()), /bereits/)
   await assert.rejects(doAction("bid", { value: 2 }, ids[0]), /weitere/)
   for (const value of [-1, 0.5, 101]) await assert.rejects(doAction("bid", { value }, ids[1]), /ungültig/)
@@ -105,8 +118,9 @@ test("Shared countdown, fastest correct answer, nearest estimates and ties", asy
   const quiz = await setup(templates.quiz),
     estimate = await setup(templates.estimate)
   for (const room of [quiz, estimate]) {
-    await room.bid([5, 6, 7])
-    await room.doAction("close")
+    await room.doAction("next")
+    await assert.rejects(room.doAction("bet"))
+    await assert.rejects(room.doAction("bid", { value: 5 }, room.ids[0]))
     await room.doAction("play")
     assert.equal((await room.read(room.ids[0])).game.answer, undefined)
     await assert.rejects(room.doAction("answer", { value: 1 }, room.ids[0]), /Start/)
@@ -114,7 +128,7 @@ test("Shared countdown, fastest correct answer, nearest estimates and ties", asy
   await new Promise((resolve) => setTimeout(resolve, 5050))
   for (const [room, answers, expected] of [
     [quiz, [0, 1, 1], ["Tom"]],
-    [estimate, [40080, 40070, 40500], ["Tom", "Lea"]],
+    [estimate, [40080, 40070, 40500], ["Lea", "Tom"]],
   ]) {
     for (const [i, value] of answers.entries()) await room.doAction("answer", { value }, room.ids[i])
     await assert.rejects(room.doAction("answer", { value: 1 }, room.ids[0]))
@@ -125,7 +139,180 @@ test("Shared countdown, fastest correct answer, nearest estimates and ties", asy
       result.players.filter((p) => p.won).map((p) => p.name),
       expected,
     )
-    assert.ok(result.players.every((p) => p.ms >= 0))
+    assert.ok(result.players.every((p) => p.ms >= 0 && p.chips === 100 && p.bid === null))
+    assert.ok(result.players.every((p) => p.gained === (p.won ? 20 : 0)))
     assert.ok(result.game.answer !== undefined)
   }
+})
+
+test("Free chip pays once and undo never creates chips", async () => {
+  const { doAction, read, playTeams, ids } = await setup([templates.manual, templates.manual])
+  await playTeams([100, 99])
+  await doAction("score", { winner: "B" })
+  await doAction("standings")
+  await doAction("next")
+  await doAction("bet")
+  await assert.rejects(doAction("bid", { value: 2 }, ids[0]), /ungültig/)
+  await doAction("bid", { value: 1 }, ids[0])
+  await doAction("bid", { value: 0 }, ids[1])
+  await doAction("close")
+  const sides = Object.fromEntries((await read()).players.map((p) => [p.id, p.side]))
+  await doAction("play", { sides })
+  const lea = async () => (await read(ids[0])).players.find((p) => p.mine)
+  await doAction("score", { winner: "A" })
+  assert.equal((await lea()).chips, 0)
+  assert.equal((await lea()).points, 3)
+  await doAction("undo")
+  assert.equal((await lea()).chips, 0)
+  assert.equal((await lea()).points, 0)
+})
+
+test("Tiered manual results, custom podium and validation", async () => {
+  const { doAction, read, host } = await setup({ ...templates.manual, mode: "all", prize: 40, tiered: true })
+  const { plan, players } = await read()
+  plan.prizes[0] = { title: "Pokal", image: "assets/show.webp" }
+  await doAction("configure", { plan })
+  const invalid = (game) => doAction("configure", { plan: { ...plan, games: [game] } })
+  await assert.rejects(invalid({ ...plan.games[0], prize: -5 }))
+  await assert.rejects(invalid({ ...templates.buzzer, questions: [] }))
+  await assert.rejects(
+    invalid({ ...templates.quiz, questions: [...templates.quiz.questions, { question: "Leer" }] }),
+  )
+  await doAction("next")
+  await doAction("play")
+  const places = Object.fromEntries(players.map((p, i) => [p.id, i + 1]))
+  await doAction("score", { places })
+  assert.deepEqual(
+    (await read()).players.map((p) => p.points),
+    [40, 20, 10],
+  )
+  await doAction("undo")
+  assert.ok((await read()).players.every((p) => p.points === 0 && p.chips === 100))
+  await doAction("score", { places })
+  await doAction("standings")
+  await doAction("finish")
+  assert.deepEqual((await read(host, true)).prizes, plan.prizes)
+})
+
+test("Existing saved plans can be reused", async () => {
+  const { questions, ...old } = templates.quiz
+  delete old.prize
+  const plan = upgradePlan({ games: [{ ...old, ...questions[0] }] })
+  assert.equal(plan.games[0].prize, 20)
+  assert.deepEqual(plan.games[0].questions, questions)
+  await setup(plan.games[0])
+})
+
+const waitForStart = async (...rooms) => {
+  const snapshots = await Promise.all(rooms.map((room) => room.read()))
+  await new Promise((resolve) => setTimeout(resolve, Math.max(...snapshots.map((s) => s.start - s.now)) + 50))
+}
+test("Multi-question team scoring, simultaneous buzzers, re-opening, tiers and stale events", async () => {
+  const names = ["Anna", "Bert", "Cora", "Dino"]
+  const team = { mode: "teams", size: 2, tiered: true }
+  const quiz = await setup(
+    {
+      ...templates.quiz,
+      ...team,
+      questions: [
+        ...templates.quiz.questions,
+        { question: "Frage zwei", answer: 2, options: ["A", "B", "C", "D"], image: "assets/show.webp" },
+      ],
+    },
+    names,
+  )
+  const estimate = await setup({ ...templates.estimate, ...team }, names)
+  const buzzer = await setup(
+    {
+      ...templates.buzzer,
+      ...team,
+      questions: [...templates.buzzer.questions, { question: "Zweite Frage", answer: "Berlin" }],
+    },
+    names,
+  )
+  const single = await setup({ ...templates.quiz, tiered: true, prize: 40 }, names)
+  for (const room of [quiz, estimate, buzzer]) await room.playTeams([20, 15, 10, 5])
+  await single.doAction("next")
+  await single.doAction("play")
+  assert.equal((await quiz.read(quiz.host, true)).game.questions, undefined)
+  assert.equal((await buzzer.read(buzzer.ids[0])).game.answer, undefined)
+  await assert.rejects(buzzer.doAction("buzz", {}, buzzer.ids[0]), /Start/)
+  await waitForStart(quiz, estimate, buzzer, single)
+  for (const [room, answers] of [
+    [estimate, [41000, 40076, 40075, 40078]],
+    [quiz, [0, 1, 1, 1]],
+    [single, [1, 1, 1, 3]],
+  ]) {
+    for (const [i, value] of answers.entries()) await room.doAction("answer", { value }, room.ids[i])
+    await room.doAction("score")
+  }
+  const scores = async (room) =>
+    (await room.read()).players.sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.gained)
+  assert.deepEqual(await scores(estimate), [41, 16, 21, 6])
+  assert.deepEqual(await scores(single), [40, 20, 10, 0])
+  assert.equal((await quiz.read()).stage, "review")
+  assert.ok((await quiz.read()).players.every((p) => p.chips === 100 && p.gained === 0 && p.hits === 1))
+  const { doAction, read, ids } = buzzer
+  const attempts = await Promise.allSettled(ids.slice(0, 2).map((id) => doAction("buzz", {}, id)))
+  assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1)
+  const winner = (await read()).buzzerId
+  const first = attempts.findIndex((a) => a.status === "fulfilled")
+  await assert.rejects(doAction("judge", { id: winner, correct: true }, ids[first]), /Spielleitung/)
+  await assert.rejects(doAction("score"), /bewerte/)
+  await doAction("judge", { id: winner, correct: false })
+  await assert.rejects(doAction("buzz", {}, ids[first + 2]), /Team/)
+  await assert.rejects(doAction("buzz", { attempt: 0 }, ids[1 - first]), /schneller/)
+  await doAction("buzz", {}, ids[1 - first])
+  await assert.rejects(doAction("judge", { id: winner, correct: true }))
+  await doAction("judge", { id: (await read()).buzzerId, correct: true })
+  for (const room of [quiz, buzzer]) {
+    await room.doAction("nextQuestion")
+    const snapshot = await room.read(room.ids[0])
+    assert.equal(snapshot.questionNo, 2)
+    assert.ok(snapshot.players.every((p) => !p.answered && p.side))
+    await assert.rejects(room.doAction("answer", { questionNo: 1, value: 0 }, room.ids[0]), /Frage/)
+  }
+  assert.equal((await quiz.read()).game.questionImage, "assets/show.webp")
+  await waitForStart(quiz, buzzer)
+  await quiz.doAction("answer", { value: 2 }, quiz.ids[2])
+  await quiz.doAction("score")
+  assert.deepEqual(await scores(quiz), [41, 16, 21, 6])
+  assert.deepEqual((await quiz.read()).players.map((p) => p.chips).sort(), [80, 85, 90, 95])
+  for (const id of ids.slice(0, 2)) {
+    await doAction("buzz", {}, id)
+    await doAction("judge", { id: (await read()).buzzerId, correct: false })
+  }
+  assert.equal((await read()).stage, "result")
+  assert.deepEqual(await scores(buzzer), first === 0 ? [0, 31, 0, 11] : [41, 0, 21, 0])
+})
+
+test("Estimates use one rank per side and question across different scales", async () => {
+  const { doAction, read, ids } = await setup({
+    ...templates.estimate,
+    tiered: true,
+    prize: 40,
+    questions: [
+      { question: "Kilometer?", answer: 10000 },
+      { question: "Sekunden?", answer: 1 },
+    ],
+  })
+  await doAction("next")
+  await doAction("play")
+  for (const [q, answers] of [
+    [1, [10000, 11000, 12000]],
+    [2, [1.1, 1, 1.5]],
+  ]) {
+    if (q === 2) await doAction("nextQuestion")
+    await waitForStart({ read })
+    for (const [i, value] of answers.entries()) await doAction("answer", { value }, ids[i])
+    await doAction("score")
+  }
+  assert.deepEqual(
+    (await read()).players.map((p) => [p.metric, p.place, p.points]),
+    [
+      [3, 1, 40],
+      [3, 1, 40],
+      [6, 3, 10],
+    ],
+  )
 })

@@ -1,5 +1,5 @@
 import qr from "./assets/qr.js"
-import { rank, formatMode } from "./games.js"
+import { rank, formatMode, defaultPrizes } from "./games.js"
 const tv = new URL(location.href).searchParams.has("tv")
 const esc = (s) =>
   String(s ?? "").replace(
@@ -14,6 +14,7 @@ const joinLink = (code, screen = false, share = false) => {
   return link.href
 }
 const paths = {
+  book: "M12 6a9 9 0 0 0-9-1v14a9 9 0 0 1 9 1 9 9 0 0 1 9-1V5a9 9 0 0 0-9 1Zm0 0v14",
   arrow: "M4 12h16m-7-7 7 7-7 7",
   users:
     "M3 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1 M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M17 4q6 3 0 6 M18 14q4 1 3.5 6",
@@ -39,7 +40,10 @@ const tool = (act, label, symbol, index) =>
   button(act, icon(symbol), "icon", `title="${label}" aria-label="${label}" data-index="${index}"`)
 const primary = (act, label, attrs = "") => button(act, label + icon("arrow"), "primary", attrs)
 const heading = (symbol, title) => `<h2><i>${icon(symbol)}</i>${title}</h2>`
-const kicker = (label) => `<div class="kicker"><b></b>${label}</div>`
+const kicker = (label) => `<div class="kicker">${label}</div>`
+const emblem =
+  '<img class="emblem" src="./assets/trophy.webp" width="1610" height="977" alt="" fetchpriority="high">'
+const ornament = '<div class="ornament" aria-hidden="true"><span>✦</span></div>'
 const nextSubmit = (label) => `<button class="primary">${label}${icon("arrow")}</button>`
 const field = (key, label, value, attrs = "") =>
   `<label>${label}<input name="${key}" value="${esc(value)}" ${attrs}></label>`
@@ -47,14 +51,13 @@ const numberField = (key, label, value, min, max) =>
   field(key, label, value, `type="number" inputmode="numeric" min="${min}" max="${max}" required`)
 const tag = (label) => `<span class="tag">${label}</span>`
 const cover = (image) =>
-  image && /^(https:\/\/|\.?\/?assets\/)[^\s]+$/i.test(image)
+  image && (image.startsWith("data:image/jpeg;base64,") || /^(https:\/\/|\.?\/?assets\/)[^\s]+$/i.test(image))
     ? `<img class="cover" referrerpolicy="no-referrer" src="${esc(image)}" alt="">`
     : ""
 function banner(title, subtitle, eyebrow, image) {
-  const picture = cover(image)
-  return `<section class="banner ${picture ? "custom" : ""}">
-    <div class="copy">${kicker(eyebrow)}<h1 class="${title.length > 12 ? "long" : ""}">${title === "Game Night" ? "Game <em>Night</em>" : esc(title)}</h1><p>${esc(subtitle)}</p></div>
-    ${picture || '<div class="art"><div class="orbit"></div><img src="./assets/show.webp" alt=""><b>✦</b><b>✦</b><b>✦</b></div>'}
+  return `<section class="banner">
+    ${cover(image) || emblem}
+    <div class="copy">${kicker(eyebrow)}<h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div>
   </section>`
 }
 function qrImage(code) {
@@ -63,7 +66,9 @@ function qrImage(code) {
   q.make()
   return q.createDataURL(6, 20)
 }
-const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzfrage" }
+const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzen", buzzer: "Buzzer" }
+const stake = (g, factor = g.factor) =>
+  g.mode === "all" ? num(g.prize) + " Punkte · ohne Einsatz" : g.base + " + Einsatz × " + factor
 const nameOf = (p) => esc(p.name) + (p.mine ? " (du)" : "")
 const playerBadge = (p) =>
   `<span class="player"><i>${esc(Array.from(p.name)[0].toUpperCase())}</i>${nameOf(p)}</span>`
@@ -97,7 +102,7 @@ function lobby(s, me) {
   </div>
   ${
     s.host
-      ? `<section class="panel">
+      ? `<section class="panel plan">
     <div class="bar"><h2>Spielplan</h2><div class="actions">
       ${button("settings", icon("edit") + "Show anpassen")}${button("shuffle", icon("shuffle") + "Mischen")}
       ${button("new", icon("plus") + "Spiel hinzufügen")}</div></div>
@@ -106,7 +111,7 @@ function lobby(s, me) {
         (
           g,
           i,
-        ) => `<b class="index">${i + 1}</b><div class="grow"><strong>${esc(g.title)}</strong><small>${labelType[g.type]} · ${formatMode(g)} · ${g.base} + Einsatz × ${g.factor}</small></div>
+        ) => `<b class="index">${i + 1}</b><div class="grow"><strong>${esc(g.title)}</strong><small>${labelType[g.type]}${g.questions ? " · " + g.questions.length + (g.questions.length === 1 ? " Frage" : " Fragen") : ""} · ${formatMode(g)} · ${stake(g)}${g.tiered ? " · gestaffelt" : ""}</small></div>
     <div class="actions">${i ? tool("up", "Nach oben", "up", i) : ""}${i < plan.games.length - 1 ? tool("down", "Nach unten", "down", i) : ""}${tool("edit", "Spiel bearbeiten", "edit", i)}${plan.games.length > 1 ? tool("delete", "Spiel entfernen", "close", i) : ""}</div>`,
       ),
     )}
@@ -122,6 +127,7 @@ function controls(s) {
     bet: "Einsätze",
     lineup: "Aufstellung",
     live: "Spiel läuft",
+    review: "Auflösung",
     result: "Auswertung",
     standings: "Zwischenstand",
     final: "Finale",
@@ -138,28 +144,60 @@ function controls(s) {
     }
     ${tv ? "<b>Raum " + s.code + "</b>" : ""}</div>`
 }
+function scoringRules(g) {
+  const team = g.mode !== "all"
+  if (g.type === "buzzer")
+    return (
+      (team ? "Nach einem Fehler ist das Team" : "Nach einem Fehler bist du") +
+      " für diese Frage gesperrt." +
+      (g.questionCount > 1
+        ? " Die meisten Treffer gewinnen. Bei Gleichstand zählt die kürzere Gesamtzeit."
+        : "")
+    )
+  if (g.type === "quiz")
+    return (
+      (team
+        ? "Alle antworten. Pro Team zählt die schnellste richtige Antwort."
+        : "Die schnellste richtige Antwort zählt.") +
+      (g.questionCount > 1
+        ? " Die meisten Treffer gewinnen. Bei Gleichstand zählt die kürzere Gesamtzeit."
+        : "")
+    )
+  return (
+    (team ? "Alle schätzen. Der beste Tipp zählt fürs Team." : "Der kleinste Abstand gewinnt.") +
+    (g.questionCount > 1
+      ? " Zuerst zählt die Zahl der abgegebenen Tipps, dann die niedrigste Summe der Plätze."
+      : "")
+  )
+}
 function gameHead(s) {
   const g = s.game
   return `<section class="panel game ${g.type} ${s.stage}">
     <div>${kicker("Spiel " + s.num + " von " + s.count + " · " + formatMode(g))}
     <h1>${esc(g.title)}</h1>
     ${["intro", "bet", "live"].includes(s.stage) ? `<p>${esc(g.rules)}</p>` : ""}
-    ${tag("Sieg · " + g.base + " + Einsatz × " + (s.factor ?? g.factor) + " Punkte")}</div>
-    ${cover(g.image)}</section>`
+    ${["intro", "bet"].includes(s.stage) && g.type !== "manual" ? `<p class="rules">${esc(scoringRules(g))}</p>` : ""}
+    <div class="actions">${tag("Sieg · " + stake(g, s.factor ?? g.factor))}
+      ${g.tiered ? tag(g.mode === "all" ? "100 / 50 / 25 %" : "100 / 50 %") : ""}
+      ${g.questionCount > 1 ? tag(g.questionCount + " Fragen") : ""}
+    </div></div>
+    ${cover(g.image) || (s.stage === "intro" ? `<div class="round-number" aria-hidden="true">${s.num}</div>` : "")}</section>`
 }
 const activePlayers = (s) => s.players.filter((p) => p.side)
 function progress(done, total, what) {
   return `<div class="progress"><b>${done} von ${total} ${what}</b><progress value="${done}" max="${total}"></progress></div>`
 }
 function bidForm(p) {
-  return `<form class="inline" data-submit="bid" data-id="${p.id}">${numberField("value", nameOf(p) + " · bis " + num(p.chips) + " Chips", "", 0, p.chips)}
+  return `<form class="inline" data-submit="bid" data-id="${p.id}">${numberField("value", nameOf(p) + " · bis " + num(Math.max(p.chips, 1)) + (p.chips ? " Chips" : " Freichip"), p.chips ? "" : 1, 0, Math.max(p.chips, 1))}
     <button class="primary">Setzen</button></form>`
 }
 function betting(s, me) {
   const count = s.players.filter((p) => p.submitted).length
   return `<section class="panel"><h2>Verdeckt setzen</h2>
-    <p>${s.game.mode === "all" ? "Alle mit Gebot spielen mit." : s.game.mode === "solo" ? "Das höchste Gebot spielt gegen den Rest." : "Die höchsten Gebote sichern die Plätze. Bei Gleichstand entscheidet das Los."}
-    Nur wer antritt, zahlt den Einsatz. Auch 0 Chips sind möglich.</p>
+    <p>${s.game.mode === "solo" ? "Das höchste Gebot spielt gegen den Rest." : "Die höchsten Gebote sichern die Plätze. Bei Gleichstand entscheidet das Los."}
+    Nur wer antritt, zahlt einmal für das ganze Spiel.</p>
+    ${tag("Setze realistisch – meist reichen 5 bis 20 Chips.")}
+    ${me?.chips === 0 || !me ? "<small>Bei 0 Chips kannst du 1 Freichip setzen.</small>" : ""}
     ${progress(count, s.players.length, "haben gesetzt")}
     ${me ? (me.submitted ? tag("Dein Einsatz · " + me.bid + " Chips") : bidForm(me)) : ""}
     ${list(s.players.map((p) => (p.manual && s.host && !p.submitted ? bidForm(p) : playerBadge(p) + (p.submitted ? tag("Gesetzt") : "Wartet"))))}
@@ -190,12 +228,47 @@ function answerForm(g, p, manual = false) {
     return `${manual ? playerBadge(p) : ""}<div class="answers">${g.options.map((o, i) => button("answer", "<b>" + letters[i] + "</b>" + esc(o), "choice", `data-value="${i}" data-id="${p.id}"`)).join("")}</div>`
   return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Deine Schätzung", "", 'type="number" step="any" min="-1000000000000" max="1000000000000" inputmode="decimal" required')}<button class="primary">Abgeben</button></form>`
 }
+function buzzButton(p, manual = false) {
+  return button(
+    "buzz",
+    manual ? esc(p.name) + " · Buzzern" : "Buzzern",
+    manual ? "secondary" : "buzz",
+    `data-id="${p.id}"`,
+  )
+}
+function buzzer(s, me) {
+  const active = activePlayers(s)
+  const first = active.find((p) => p.id === s.buzzerId)
+  const locked = (p) =>
+    p.answered || (p.side !== "single" && active.some((other) => other.side === p.side && other.answered))
+  if (first)
+    return `<div class="buzz-status" role="status">${tag(first.side === "single" ? "Zuerst gebuzzert" : teamName(first.side))}
+    <h2>${first.mine ? "Du bist dran!" : esc(first.name) + " ist dran!"}</h2>
+    <p>${first.mine ? "Sag deine Antwort laut." : "Die Spielleitung bewertet die Antwort."}</p></div>`
+  return `<div class="buzz-status" role="status">
+    ${s.attempt ? tag("Falsch · Buzzer wieder offen") : ""}
+    ${me ? (!me.side ? tag("Du setzt aus") : locked(me) ? "<p>Für diese Frage gesperrt.</p>" : buzzButton(me)) : "<h2>Wer buzzert zuerst?</h2>"}
+    ${
+      s.host
+        ? active
+            .filter((p) => p.manual && !locked(p))
+            .map((p) => buzzButton(p, true))
+            .join("")
+        : ""
+    }
+  </div>`
+}
 function question(s, me) {
   const g = s.game,
     active = activePlayers(s)
   const answering = me?.side && !me.answered
-  return `<div id="countdown" class="countdown"></div><div id="question" hidden>
-    <h2 class="question">${esc(g.question)}</h2>
+  const head = `<div class="bar">${tag("Frage " + s.questionNo + " von " + g.questionCount)}${me?.side && me.side !== "single" ? tag(teamName(me.side)) : ""}</div>
+    <div id="countdown" class="countdown" role="timer" aria-label="Countdown"></div><div id="question" hidden>
+    <div class="prompt"><h2 class="question">${esc(g.question)}</h2>${cover(g.questionImage)}</div>`
+  if (g.type === "buzzer") return head + buzzer(s, me) + "</div>"
+  return (
+    head +
+    `
     ${answering ? answerForm(g, me) : g.type === "quiz" ? `<div class="answers">${g.options.map((o, i) => `<div class="choice"><b>${letters[i]}</b>${esc(o)}</div>`).join("")}</div>` : ""}
     ${me ? (me.answered ? tag("Antwort gespeichert · " + (g.type === "quiz" ? letters[me.reply] : num(me.reply))) : !me.side ? tag("Du setzt aus") : "") : ""}
     ${progress(active.filter((p) => p.answered).length, active.length, "Antworten")}
@@ -208,11 +281,11 @@ function question(s, me) {
         : ""
     }
   </div>`
+  )
 }
-function live(s, me) {
+function manualChoices(s) {
   const g = s.game,
-    active = activePlayers(s),
-    manual = g.type === "manual"
+    active = activePlayers(s)
   const choices =
     g.mode === "all"
       ? active.map((p) => [p.id, esc(p.name)])
@@ -225,53 +298,112 @@ function live(s, me) {
               .map((p) => esc(p.name))
               .join(", "),
         ])
+  return list(
+    choices.map(([key, name]) => {
+      if (!s.host) return `<strong>${name}</strong>`
+      if (g.mode === "all" && g.tiered)
+        return `<label class="bar placing">${name}
+      <select name="${key}"><option value="">Kein Gewinn</option>
+      <option value="1">1. Platz · 100 %</option><option value="2">2. Platz · 50 %</option><option value="3">3. Platz · 25 %</option></select></label>`
+      return `<label class="select"><input type="${g.mode === "all" ? "checkbox" : "radio"}" name="winner" value="${key}">${name}</label>`
+    }),
+  )
+}
+function scoringControls(s) {
+  const g = s.game,
+    last = s.questionNo >= g.questionCount
+  const factor =
+    g.mode !== "all" && last ? numberField("factor", "Multiplikator", s.factor ?? g.factor, 1, 100) : ""
+  if (g.type === "buzzer")
+    return `
+    ${g.answer ? `<p>Nur Spielleitung · <strong>${esc(g.answer)}</strong></p>` : ""}
+    <div class="inline">${factor}${
+      s.buzzerId
+        ? '<button class="wrong" data-verdict="wrong">Falsch</button><button class="primary" data-verdict="correct">Richtig</button>'
+        : "<button>Ohne Treffer auflösen</button>"
+    }</div>`
+  return `<div class="inline">${factor}${nextSubmit(last ? "Auswerten" : "Frage auflösen")}</div>`
+}
+function live(s, me) {
+  const manual = s.game.type === "manual"
   return `<section class="panel">
     ${manual ? `<h2>${s.host ? "Wer hat gewonnen?" : "Jetzt spielen"}</h2>` : question(s, me)}
-    <form id="score">
-    ${manual ? list(choices.map(([key, name]) => (s.host ? `<label class="select"><input type="${g.mode === "all" ? "checkbox" : "radio"}" name="winner" value="${key}">${name}</label>` : `<strong>${name}</strong>`))) : ""}
-    ${s.host ? `<div class="inline">${numberField("factor", "Multiplikator", s.factor ?? g.factor, 1, 100)}${nextSubmit("Auswerten")}</div>` : ""}
-    </form></section>`
+    ${
+      manual || s.host
+        ? `<form id="score" ${manual ? "" : "hidden"}>
+    ${manual ? manualChoices(s) : ""}
+    ${s.host ? scoringControls(s) : ""}
+    </form>`
+        : ""
+    }</section>`
 }
 const points = (p) => `<b>${num(p.points)} Pkt.</b>`
+const seconds = (ms) => (ms / 1000).toFixed(3).replace(".", ",") + " s"
+function answerDetail(g, p) {
+  if (!p.answered) return g.type === "buzzer" ? "Nicht gebuzzert" : "Keine Antwort"
+  if (g.type === "estimate") return "Tipp " + num(p.reply) + " · Abstand " + num(Math.abs(g.answer - p.reply))
+  const value = g.type === "quiz" ? letters[p.reply] : p.reply ? "Richtig" : "Falsch"
+  return value + " · " + seconds(p.ms)
+}
 function result(s) {
-  const g = s.game
-  const solution =
-    g.type === "manual"
-      ? ""
-      : g.type === "quiz"
-        ? letters[g.answer] + " · " + esc(g.options[g.answer])
+  const g = s.game,
+    review = s.stage === "review",
+    digital = g.type !== "manual"
+  const solution = !digital
+    ? ""
+    : g.type === "quiz"
+      ? letters[g.answer] + " · " + esc(g.options[g.answer])
+      : g.type === "buzzer"
+        ? esc(g.answer)
         : num(g.answer)
-  const sorted = [...s.players].sort((a, b) => Number(b.won) - Number(a.won) || b.gained - a.gained)
-  return `<section class="panel"><h2>Rundenergebnis</h2>
-    ${solution ? `<p>Richtige Antwort · <strong>${solution}</strong></p>` : ""}
-    ${!sorted.some((p) => p.won) ? "<p>Diese Runde hat niemand gewonnen.</p>" : ""}
+  const position = (p) => (review ? p.questionPlace : p.place)
+  const sorted = [...s.players].sort(
+    (a, b) => (position(a) ?? Infinity) - (position(b) ?? Infinity) || b.gained - a.gained,
+  )
+  return `<section class="panel">
+    <h2>${review ? "Auflösung" : "Spielergebnis"}</h2>
+    ${
+      digital
+        ? `<div class="prompt"><div><small>Frage ${s.questionNo} von ${g.questionCount}</small><p>${esc(g.question)}</p>
+      ${solution ? `<strong>Richtige Antwort · ${solution}</strong>` : ""}</div>${cover(g.questionImage)}</div>`
+        : ""
+    }
+    ${!sorted.some((p) => position(p) === 1) ? "<p>Niemand hat gewonnen.</p>" : ""}
     ${list(
       sorted.map((p) => {
-        let detail = p.side ? p.bid + " Chips" : "Ausgesetzt"
-        if (p.side && solution)
-          detail +=
-            " · " +
-            (!p.answered
-              ? "Keine Antwort"
-              : g.type === "quiz"
-                ? letters[p.reply] + " · " + (p.ms / 1000).toFixed(3).replace(".", ",") + " s"
-                : "Tipp " + num(p.reply) + " · Abstand " + num(Math.abs(g.answer - p.reply)))
-        return `<div class="grow">${playerBadge(p)}<small>${detail}</small></div>${p.won ? icon("host") : ""}<strong class="${p.won ? "gold" : ""}">+${num(p.gained)} Pkt.</strong>`
+        const details = []
+        if (!p.side) details.push("Ausgesetzt")
+        else {
+          if (p.side !== "single") details.push(teamName(p.side), p.bid + " Chips")
+          if (digital) details.push(answerDetail(g, p))
+          if (g.questionCount > 1)
+            details.push(
+              g.type === "estimate"
+                ? p.hits + " Tipps · Platzsumme " + p.metric
+                : p.hits + " Treffer · " + seconds(p.metric * 1000),
+            )
+          if (!review && g.questionCount > 1 && p.questionPlace)
+            details.push("Letzte Frage · Platz " + p.questionPlace)
+        }
+        return `${position(p) ? `<b class="index">${position(p)}.</b>` : ""}
+          <div class="grow">${playerBadge(p)}<small>${details.join(" · ")}</small></div>
+          ${position(p) === 1 ? icon("host") : ""}${review ? "" : `<strong class="${p.gained ? "gold" : ""}">+${num(p.gained)} Pkt.</strong>`}`
       }),
     )}
-    ${s.host ? `<div class="actions">${g.type === "manual" ? button("undo", "Ergebnis ändern") : ""}${primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
+    ${s.host ? `<div class="actions">${!digital ? button("undo", "Ergebnis ändern") : ""}${review ? primary("nextQuestion", "Nächste Frage") : primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
 }
 function standings(s) {
   const final = s.stage === "final"
-  const prizes = [30, 15, 5]
+  const prizes = s.prizes ?? defaultPrizes
   return `${
     final
-      ? `<section class="panel final">${kicker("Endstand · " + esc(s.title))}<h1>Siegerehrung</h1>
+      ? `<section class="panel final">${emblem}${kicker("Endstand · " + esc(s.title))}<h1>Siegerehrung</h1>
     <div class="podium">${[2, 1, 3]
       .map((r) => {
         const group = s.players.filter((p) => rank(s.players, p) === r)
         if (!group.length) return ""
-        return `<article class="place${r}">${icon("host")}<h2>${group.map((p) => esc(p.name)).join(" & ")}</h2>${points(group[0])}<div><strong>${r}</strong>Sachpreis · ca. ${prizes[r - 1]} €</div></article>`
+        const prize = prizes[r - 1]
+        return `<article class="place${r}">${icon("host")}<h2>${group.map((p) => esc(p.name)).join(" & ")}</h2>${points(group[0])}<div><strong>${r}</strong>${cover(prize.image)}${esc(prize.title)}</div></article>`
       })
       .join("")}</div></section>`
       : ""
@@ -298,18 +430,21 @@ function content(s) {
   const body = {
     intro: () =>
       s.host
-        ? `<div class="actions">${button("skip", "Spiel überspringen")}${primary("bet", "Setzphase öffnen")}</div>`
-        : "<p>Gleich beginnt die Setzphase.</p>",
+        ? `<div class="actions">${button("skip", "Spiel überspringen")}${s.game.mode === "all" ? primary("play", "Spiel starten") : primary("bet", "Setzphase öffnen")}</div>`
+        : s.game.mode === "all"
+          ? "<p>Gleich geht’s los. Alle spielen mit.</p>"
+          : "<p>Gleich beginnt die Setzphase.</p>",
     bet: betting,
     lineup,
     live,
+    review: result,
     result,
   }
   return (
     gameHead(s) +
     body[s.stage](s, me) +
-    (s.host && ["bet", "lineup", "live"].includes(s.stage)
-      ? button("restart", "Runde neu starten", "quiet")
+    (s.host && ["bet", "lineup", "live", "review"].includes(s.stage)
+      ? button("restart", "Spiel neu starten", "quiet")
       : "")
   )
 }
@@ -321,7 +456,8 @@ export {
   button,
   tool,
   heading,
-  banner,
+  emblem,
+  ornament,
   field,
   numberField,
   nextSubmit,

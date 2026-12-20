@@ -18,7 +18,15 @@ export async function database(path) {
       await readFile(new URL("./supabase/migrations/20261216090000_show.sql", import.meta.url), "utf8"),
     )
   }
-  async function rpc(uid, { room, action, data = {}, tv = false }) {
+  const migration = await db.query(
+    "select to_regprocedure('spielabend.settle(text,jsonb,integer)') as installed",
+  )
+  if (!migration.rows[0].installed) {
+    await db.exec(
+      await readFile(new URL("./supabase/migrations/20261220090000_rounds.sql", import.meta.url), "utf8"),
+    )
+  }
+  async function rpc(uid, { room, action, data = {}, tv = false, known_revision = null }) {
     return db.transaction(async (tx) => {
       await tx.query("select set_config('show.uid', $1, true)", [uid])
       const { rows } = action
@@ -27,7 +35,7 @@ export async function database(path) {
             action,
             JSON.stringify(data),
           ])
-        : await tx.query("select public.show_state($1,$2) as result", [room, tv])
+        : await tx.query("select public.show_state($1,$2,$3) as result", [room, tv, known_revision])
       return rows[0].result
     })
   }
