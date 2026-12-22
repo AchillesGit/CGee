@@ -17,6 +17,8 @@ import {
 import { rpc, watch } from "./connection.js"
 import { defaultPlan, upgradePlan } from "./games.js"
 import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
+import { SoundtrackPlayer } from "./soundtracks.js"
+const music = new SoundtrackPlayer(document.querySelector("#music"))
 const $ = (s) => document.querySelector(s)
 const main = $("main"),
   dialog = $("#editor"),
@@ -59,9 +61,11 @@ $("#sound").onclick = () => {
   if (sound) {
     sound.close()
     sound = null
+    music.enable(false)
   } else {
     sound = new AudioContext()
     tone(true)
+    music.enable(true)
   }
   $("#sound").innerHTML = icon(sound ? "sound" : "mute")
   $("#sound").title = sound ? "Ton ausschalten" : "Ton einschalten"
@@ -77,13 +81,14 @@ document.onfullscreenchange = () => {
   $("#full").setAttribute("aria-label", $("#full").title)
 }
 function landing() {
+  music.update(null)
   const last = localStorage.getItem("last-show")
   document.body.classList.add("home")
   main.innerHTML = `
     <section class="welcome">
       ${emblem}
-      <h1>GeeAwards</h1>
-      <p class="kicker">Die Minispiel-Show</p>
+      <h1>GeeLympiade</h1>
+      <p class="kicker">Die Spiele sind eröffnet</p>
     </section>
     <div class="entry">
       <form class="panel" id="join">
@@ -138,6 +143,7 @@ async function refresh(room = state?.code) {
       if (snapshot.buzzerId && snapshot.buzzerId !== state?.buzzerId) tone(true)
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
       state = snapshot
+      music.update(state)
       // An incoming answer must not replace a button under another player's finger.
       if (
         !changed &&
@@ -263,7 +269,7 @@ function render(changed) {
     countdown = setInterval(tick, 50)
     tick()
   }
-  document.title = (state.title === "GeeAwards" ? "" : state.title + " · ") + "GeeAwards · " + state.code
+  document.title = (state.title === "GeeLympiade" ? "" : state.title + " · ") + "GeeLympiade · " + state.code
 }
 function savePlan(plan) {
   return send("configure", { plan })
@@ -362,7 +368,8 @@ document.addEventListener("submit", (event) => {
     case "join":
       return send("join", { room: data.room.toUpperCase(), name: data.name.trim() })
     case "settings":
-      return savePlan({ ...plan, ...readShow(form) })
+      try { return savePlan({ ...plan, ...readShow(form) }) }
+      catch (error) { $("#form-error").textContent = error.message; return }
     case "game-form":
       plan.games[data.index] = readGame(form)
       return savePlan(plan)

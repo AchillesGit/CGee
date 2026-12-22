@@ -53,8 +53,13 @@ export const defaultPrizes = [30, 15, 5].map((value) => ({
   title: "Sachpreis · ca. " + value + " €",
   image: "",
 }))
+export const defaultSoundtracks = {
+  intro: "https://youtu.be/fFfawBdGNm0",
+  game: "https://youtu.be/cCIK56XIrO4",
+}
 export const defaultPlan = {
-  title: "GeeAwards",
+  soundtracks: defaultSoundtracks,
+  title: "GeeLympiade",
   chips: 100,
   image: "",
   prizes: defaultPrizes,
@@ -65,7 +70,8 @@ export const defaultPlan = {
 export function upgradePlan(plan) {
   return {
     ...plan,
-    title: plan.title === "Game Night" ? "GeeAwards" : plan.title,
+    title: ["Game Night", "GeeAwards"].includes(plan.title) ? "GeeLympiade" : plan.title,
+    soundtracks: plan.soundtracks ?? defaultSoundtracks,
     prizes: plan.prizes ?? defaultPrizes,
     games: plan.games.map(({ question, answer, options, ...g }) => ({
       ...scoring,

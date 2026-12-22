@@ -74,7 +74,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (
-      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
+      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|soundtracks\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
         pathname,
       )
     ) {
@@ -92,7 +92,7 @@ const server = http.createServer(async (req, res) => {
 const port = Number(process.env.PORT || 3000)
 server.listen(port, "0.0.0.0", () => {
   for (const nic of addresses) {
-    console.log(`GeeAwards · http://${nic.address}:${port}/`)
+    console.log(`GeeLympiade · http://${nic.address}:${port}/`)
   }
 })
 async function shutdown() {

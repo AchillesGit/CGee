@@ -1,5 +1,6 @@
 import { esc, icon, button, tool, field, numberField, nextSubmit, letters, labelType } from "./views.js"
-import { templates, defaultPrizes } from "./games.js"
+import { templates, defaultPrizes, defaultSoundtracks } from "./games.js"
+import { youtubeId } from "./soundtracks.js"
 
 const dialog = document.querySelector("#editor")
 const options = (set, pick) =>
@@ -24,8 +25,9 @@ function picture(src = "", label = "Bild") {
     </div>
     <div class="image-input" ${isUpload(src) ? "hidden" : ""}>
       <label>${label} (optional)<input class="link" maxlength="500" pattern="(https://|([.]/)?assets/).*" value="${isUpload(src) ? "" : esc(src)}" placeholder="https://… oder assets/…"></label>
-      <label class="button">${icon("plus")} Hochladen<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="${label} hochladen"></label>
+      <label class="button">${icon("plus")} Datei wählen<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="${label} hochladen"></label>
     </div>
+    <small>PNG oder JPEG direkt vom Gerät auswählen. Wird automatisch verkleinert.</small>
     <small role="alert"></small>
   </div>`
 }
@@ -62,7 +64,7 @@ dialog.addEventListener("change", async (event) => {
   const input = event.target
   if (input.type !== "file" || !input.files.length) return
   const box = input.closest(".picture")
-  const feedback = box.querySelector("small")
+  const feedback = box.querySelector('small[role="alert"]')
   const form = input.form
   input.disabled = true
   form.querySelector(".primary").disabled = true
@@ -89,6 +91,9 @@ export function editShow(plan) {
     field("title", "Showtitel", plan.title, 'required maxlength="60"') +
       picture(plan.image, "Titelbild") +
       numberField("chips", "Startchips pro Person", plan.chips, 1, 99999) +
+      "<h2>Soundtracks</h2><p>Ton nur am Vorführgerät einschalten. Das Intro läuft bei der ersten Spielankündigung, die Spielmusik nach jeder Vorstellung. Leeres Feld deaktiviert den jeweiligen Track.</p>" +
+      field("introTrack", "Intro · YouTube-Link", (plan.soundtracks ?? defaultSoundtracks).intro, 'type="url" maxlength="500" placeholder="https://youtu.be/…"') +
+      field("gameTrack", "Nach der Spielvorstellung · YouTube-Link", (plan.soundtracks ?? defaultSoundtracks).game, 'type="url" maxlength="500" placeholder="https://youtu.be/…"') +
       "<h2>Preise für die Siegerehrung</h2>" +
       (plan.prizes ?? defaultPrizes)
         .map(
@@ -101,7 +106,11 @@ export function editShow(plan) {
   )
 }
 export function readShow(form) {
+  const soundtracks = { intro: form.elements.introTrack.value.trim(), game: form.elements.gameTrack.value.trim() }
+  if (Object.values(soundtracks).some((link) => link && !youtubeId(link)))
+    throw new Error("Bitte gültige YouTube-Videolinks eingeben oder das Musikfeld leer lassen.")
   return {
+    soundtracks,
     title: form.elements.title.value.trim(),
     image: readPicture(form),
     chips: Number(form.elements.chips.value),

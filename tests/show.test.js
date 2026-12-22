@@ -316,3 +316,17 @@ test("Estimates use one rank per side and question across different scales", asy
     ],
   )
 })
+
+test("Soundtracks survive configuration and are available on TV without leaking the plan", async () => {
+  const { host, read, doAction } = await setup(templates.estimate)
+  const plan = { ...(await read()).plan, soundtracks: { intro: "", game: "https://youtu.be/cCIK56XIrO4" } }
+  await doAction("configure", { plan })
+  assert.deepEqual((await read(host, true)).soundtracks, plan.soundtracks)
+  assert.equal((await read(host, true)).plan, null)
+  for (const soundtracks of [{ game: "javascript:alert(1)" }, { game: 42 }, []]) {
+    await assert.rejects(doAction("configure", { plan: { ...plan, soundtracks } }), /YouTube/)
+  }
+  await doAction("next")
+  assert.deepEqual((await read(host, true)).soundtracks, plan.soundtracks)
+  assert.equal((await read(host, true)).game.answer, undefined)
+})

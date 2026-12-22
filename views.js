@@ -41,8 +41,9 @@ const tool = (act, label, symbol, index) =>
 const primary = (act, label, attrs = "") => button(act, label + icon("arrow"), "primary", attrs)
 const heading = (symbol, title) => `<h2><i>${icon(symbol)}</i>${title}</h2>`
 const kicker = (label) => `<div class="kicker">${label}</div>`
-const emblem =
-  '<img class="emblem" src="./assets/trophy.webp" width="1610" height="977" alt="" fetchpriority="high">'
+const emblem = `<div class="olympic-emblem" role="img" aria-label="Fünf Krokodilkränze in olympischer Anordnung">
+  ${["blue", "silver", "red", "yellow", "green"].map((color) => `<img class="ring ${color}" src="./assets/wreath.webp" width="1280" height="1280" alt="">`).join("")}
+</div>`
 const ornament = '<div class="ornament" aria-hidden="true"><span>✦</span></div>'
 const nextSubmit = (label) => `<button class="primary">${label}${icon("arrow")}</button>`
 const field = (key, label, value, attrs = "") =>

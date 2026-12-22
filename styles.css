@@ -2083,3 +2083,134 @@ dialog .bar h2 {
     filter: none;
   }
 }
+
+/* GeeLympiade: a bright arena with the five crocodile wreaths. */
+@font-face {
+  font-family: Anton;
+  src: url(assets/anton.woff2) format("woff2");
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --bg: #f6f8fc;
+  --ink: #122541;
+  --text: #122541;
+  --muted: #52647a;
+  --gold: #145c9e;
+  --edge: #cdd8e6;
+  --line: #dce4ef;
+  --glint: linear-gradient(120deg, #1468ac, #08477e);
+  --foil: linear-gradient(110deg, #113c64, #176fb5);
+  --serif: Anton, Impact, sans-serif;
+  --radius: 16px;
+}
+body::before, body.home::before {
+  background: radial-gradient(ellipse at 50% 0, #e0ecf9, transparent 56%), #f6f8fc;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 5px;
+  background: linear-gradient(90deg, #0074bd 0 20%, #edbc19 20% 40%, #8994a1 40% 60%, #00995d 60% 80%, #d52643 80%);
+  z-index: 5;
+  pointer-events: none;
+}
+h1, h2, .brand { letter-spacing: .01em; }
+.welcome h1, .banner h1, .final h1, .game.intro h1 {
+  background: none;
+  color: #123f68;
+  filter: none;
+}
+.welcome h1 { font-size: clamp(3rem, 8.5vw, 6.4rem); text-transform: uppercase; }
+.welcome .kicker { color: #52647a; letter-spacing: .23em; }
+.home main { padding-top: 85px; }
+.welcome .olympic-emblem { width: min(510px, 72vw); margin-bottom: 22px; }
+.olympic-emblem {
+  position: relative;
+  width: 310px;
+  max-width: 100%;
+  aspect-ratio: 1.94;
+  flex: none;
+}
+.olympic-emblem .ring {
+  position: absolute;
+  width: 36%;
+  height: auto;
+  top: 0;
+  object-fit: contain;
+}
+.ring.blue { left: 0; filter: grayscale(1) sepia(1) saturate(6) hue-rotate(165deg) brightness(.77); }
+.ring.silver { left: 32%; filter: grayscale(1) brightness(.96); }
+.ring.red { left: 64%; filter: grayscale(1) sepia(1) saturate(7) hue-rotate(305deg) brightness(.76); }
+.ring.yellow { top: 39%; left: 16%; }
+.ring.green { top: 39%; left: 48%; filter: grayscale(1) sepia(1) saturate(5) hue-rotate(97deg) brightness(.77); }
+.banner .olympic-emblem { width: clamp(200px, 25vw, 310px); }
+.final .olympic-emblem { margin-inline: auto; }
+.brand { color: #123f68; }
+.brand:hover { color: #1468ac; }
+.brand img { filter: grayscale(1) sepia(1) saturate(6) hue-rotate(165deg) brightness(.77); }
+.panel, dialog, .entry .panel, .edit-card {
+  background: #fff;
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 32px #24466a0a;
+}
+.entry .panel { border-top: 4px solid #1976b9; }
+.entry .create { border-top-color: #03965e; }
+.entry h2 { font-size: clamp(1.6rem, 2.5vw, 2rem); }
+.create p, .copy p, label { color: var(--muted); }
+button, .button, input, textarea, select {
+  color: var(--text);
+  border-color: #c7d4e4;
+  background: #fff;
+}
+input::placeholder { color: #697a8e; }
+input:focus, textarea:focus, select:focus { outline-color: #1468ac44; }
+option { background: white; color: var(--text); }
+button:hover, .button:hover { color: #0c5087; background-color: #eaf3fc; border-color: #5785b0; }
+.primary { color: #fff; background: var(--glint); border-color: #1468ac; box-shadow: 0 4px 10px #1468ac24; }
+.primary:hover { color: #fff; }
+.secondary { color: #145c9e; border-color: #a4bfd8; background: #f6faff; }
+.tools button, .tools button:hover { color: #145c9e; background: #fff; border-color: #c7d4e4; }
+.status .tag, .status .actions > button:not(.primary), .status a, .tag, .player i, .index {
+  background: #eaf2fa;
+  color: #145c9e;
+  border-color: #c8dbee;
+}
+.answers .choice { color: #fff; }
+.answers .choice:hover { color: #fff; }
+.answers .choice b { color: #fff; }
+.quiet, .resume { background: transparent; }
+#form-error, .picture small[role="alert"] { color: #ae2135; }
+:focus-visible { outline-color: #1468ac; }
+.music-player {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 91%);
+  margin: 0 auto 32px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+.music-player iframe { width: 100%; height: 215px; border: 0; border-radius: 8px; }
+.music-player a { color: #145c9e; text-decoration: underline; font-size: .85rem; }
+.picture > small:not([role]) { font-weight: 400; }
+@media (max-width: 740px) {
+  .home main { padding-top: 82px; }
+  .welcome .olympic-emblem { width: min(380px, 80vw); margin-bottom: 18px; }
+  .welcome h1 { font-size: clamp(2.7rem, 11vw, 4.5rem); }
+  .banner .olympic-emblem { width: 210px; }
+  .brand { font-size: clamp(1rem, 4vw, 1.6rem); }
+  .brand img { width: 30px; height: 30px; }
+}
+@media (forced-colors: active) {
+  .welcome h1, .banner h1, .final h1, .game.intro h1 { color: CanvasText; }
+}
+.game p { color: var(--muted); }
+.invite img { box-shadow: 0 0 0 4px #dceaf7; }
+.podium .place1 div { background: linear-gradient(135deg, #ffe9a4, #e6b23c); }
+.line:has(> svg) .index, .standings .line:first-child .index { color: #fff; }
+progress, progress::-webkit-progress-bar { background: #dce4ef; }
+button.wrong { background: #ae2135; color: #fff; }
+::selection { color: white; background: #1468ac; }
