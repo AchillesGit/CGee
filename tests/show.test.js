@@ -19,7 +19,15 @@ async function setup(game, names = ["Lea", "Tom", "Kai"]) {
     action: "create",
     data: { ...defaultPlan, games: [game].flat() },
   })
-  const read = (id = host, tv = false, known_revision = null) => db.rpc(id, { room, tv, known_revision })
+  const read = async (id = host, tv = false, known_revision = null) => {
+    const state = await db.rpc(id, { room, tv, known_revision })
+    if (state?.mediaKey && !tv) {
+      const media = await db.rpc(id, { room, resource: "media", media_key: state.mediaKey })
+      if (state.host && state.stage === "lobby") state.plan = media.plan
+      if (state.game) Object.assign(state.game, { image: media.image, questionImage: media.questionImage })
+    }
+    return state
+  }
   async function doAction(action, detail = {}, actor = host) {
     const { num, stage, questionNo, attempt } = await read()
     return db.rpc(actor, { room, action, data: { num, stage, questionNo, attempt, ...detail } })
@@ -317,16 +325,98 @@ test("Estimates use one rank per side and question across different scales", asy
   )
 })
 
-test("Soundtracks survive configuration and are available on TV without leaking the plan", async () => {
-  const { host, read, doAction } = await setup(templates.estimate)
-  const plan = { ...(await read()).plan, soundtracks: { intro: "", game: "https://youtu.be/cCIK56XIrO4" } }
+const audioRef = { id: "00000000-0000-4000-8000-000000000001", kind: "audio", name: "party.mp3", size: 1024 }
+const videoRef = { id: "00000000-0000-4000-8000-000000000002", kind: "video", name: "clip.mp4", size: 2048 }
+
+test("Local media descriptors stay on host views; files and URLs cannot enter the plan", async () => {
+  const { host, read, doAction, ids } = await setup({ ...templates.manual, mode: "all", video: videoRef })
+  const plan = { ...(await read()).plan, soundtracks: { intro: "", game: audioRef } }
   await doAction("configure", { plan })
-  assert.deepEqual((await read(host, true)).soundtracks, plan.soundtracks)
-  assert.equal((await read(host, true)).plan, null)
-  for (const soundtracks of [{ game: "javascript:alert(1)" }, { game: 42 }, []]) {
-    await assert.rejects(doAction("configure", { plan: { ...plan, soundtracks } }), /YouTube/)
+  assert.deepEqual((await read()).soundtracks, plan.soundtracks)
+  assert.equal((await read(host, true)).soundtracks, null)
+  assert.equal((await read(ids[0])).soundtracks, null)
+  for (const soundtracks of [{ game: "https://youtu.be/cCIK56XIrO4" }, { game: { ...audioRef, blob: "bytes" } }, []]) {
+    await assert.rejects(doAction("configure", { plan: { ...plan, soundtracks } }), /Audiodateien/)
   }
+  await assert.rejects(doAction("configure", { plan: { ...plan, games: [{ ...plan.games[0], video: { ...videoRef, size: 300 * 1024 ** 2 } }] } }), /Medien/)
+  await assert.rejects(doAction("configure", { plan }, ids[0]), /Spielleitung/)
   await doAction("next")
-  assert.deepEqual((await read(host, true)).soundtracks, plan.soundtracks)
-  assert.equal((await read(host, true)).game.answer, undefined)
+  assert.deepEqual((await read()).game.video, videoRef)
+  assert.equal((await read(ids[0])).game.video, undefined)
+  assert.equal((await read(ids[0])).game.hasVideo, true)
+})
+
+test("Plan and question images are fetched once by stable keys instead of repeated answer snapshots", async () => {
+  const image = "data:image/jpeg;base64," + "A".repeat(150000)
+  const { host, read, doAction, ids } = await setup({ ...templates.estimate, questions: [{ question: "Wie viel?", answer: 42, image }] })
+  const lobby = await read()
+  const raw = await db.rpc(host, { room: lobby.code })
+  assert.equal(raw.plan, null)
+  assert.ok(JSON.stringify(raw).length < 8000)
+  await doAction("add", { name: "Ohne Handy" })
+  assert.equal((await read()).mediaKey, lobby.mediaKey)
+  await doAction("next")
+  const intro = await read()
+  const before = await db.rpc(ids[0], { room: intro.code, resource: "media", media_key: intro.mediaKey })
+  assert.equal(before.questionImage, null)
+  assert.equal(before.plan, null)
+  await assert.rejects(db.rpc(crypto.randomUUID(), { room: intro.code, resource: "media", media_key: intro.mediaKey }), /Zugriff/)
+  await doAction("play")
+  await waitForStart({ read })
+  const live = await read()
+  const media = await db.rpc(ids[0], { room: live.code, resource: "media", media_key: live.mediaKey })
+  assert.equal(media.questionImage, image)
+  assert.equal(await db.rpc(host, { room: live.code, resource: "media", media_key: intro.mediaKey }), null)
+  await doAction("answer", { value: 42 }, ids[0])
+  const answer = await db.rpc(host, { room: live.code })
+  assert.equal(answer.mediaKey, live.mediaKey)
+  assert.equal(answer.game.questionImage, undefined)
+  assert.equal(answer.game.answer, undefined)
+  assert.ok(JSON.stringify(answer).length < 8000)
+})
+
+test("Two video rounds can be scored manually and advance only through the host", async () => {
+  const { read, doAction, ids } = await setup([
+    { ...templates.manual, mode: "all", video: videoRef },
+    { ...templates.manual, mode: "all", video: { ...videoRef, id: crypto.randomUUID(), name: "clip2.mp4" } },
+  ])
+  await doAction("next")
+  await doAction("play")
+  const first = await read()
+  await doAction("score", { winners: [first.players.find((p) => p.name === "Lea").id] })
+  assert.equal((await read()).stage, "result")
+  await assert.rejects(doAction("next", {}, ids[0]), /Spielleitung/)
+  await doAction("standings")
+  await doAction("next")
+  await doAction("play")
+  const second = await read()
+  assert.equal(second.num, 2)
+  await doAction("score", { winners: [second.players.find((p) => p.name === "Tom").id] })
+  assert.deepEqual((await read()).players.map((p) => p.points), [20, 20, 0])
+})
+
+test("Twenty-player answer traffic stays small with an inline question image", async (t) => {
+  const names = Array.from({ length: 20 }, (_, i) => "Person " + (i + 1))
+  const image = "data:image/jpeg;base64," + "A".repeat(150000)
+  const { host, read, doAction, ids } = await setup({ ...templates.estimate, questions: [{ question: "Zahl?", answer: 42, image }] }, names)
+  await doAction("next")
+  await doAction("play")
+  await waitForStart({ read })
+  const live = await read()
+  let statusBytes = 0
+  for (const [i, id] of ids.entries()) {
+    await doAction("answer", { value: i }, id)
+    for (const viewer of ids) {
+      const snapshot = await db.rpc(viewer, { room: live.code })
+      assert.equal(snapshot.mediaKey, live.mediaKey)
+      assert.equal(snapshot.game.questionImage, undefined)
+      assert.equal(snapshot.soundtracks, null)
+      statusBytes += Buffer.byteLength(JSON.stringify(snapshot))
+    }
+  }
+  const heartbeat = await db.rpc(host, { room: live.code })
+  const unchanged = await db.rpc(host, { room: live.code, known_revision: heartbeat.revision })
+  assert.deepEqual(unchanged, { revision: heartbeat.revision })
+  assert.ok(statusBytes < 6 * 1024 ** 2)
+  t.diagnostic(`400 changed JSON snapshots for 20 players: ${statusBytes} bytes; question image fetched separately once per device.`)
 })

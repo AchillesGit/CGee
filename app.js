@@ -17,15 +17,17 @@ import {
 import { rpc, watch } from "./connection.js"
 import { defaultPlan, upgradePlan } from "./games.js"
 import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
-import { SoundtrackPlayer } from "./soundtracks.js"
+import { SoundtrackPlayer, AdminVideoPlayer } from "./soundtracks.js"
 const music = new SoundtrackPlayer(document.querySelector("#music"))
+const videos = new AdminVideoPlayer(document.querySelector("#video-stage"))
+let mediaCache
 const $ = (s) => document.querySelector(s)
 const main = $("main"),
   dialog = $("#editor"),
   notice = $("#notice")
 const url = new URL(location.href)
 const invited = (url.searchParams.get("raum") || "").toUpperCase()
-const tv = url.searchParams.has("tv")
+const tv = false
 const validCode = (s) => /^[A-F0-9]{8}$/.test(s)
 let state,
   busy = false,
@@ -33,23 +35,12 @@ let state,
   offset = 0,
   countdown,
   toast,
-  sound
+  sound = false
 function message(text, auto = false) {
   clearTimeout(toast)
   notice.textContent = text
   notice.hidden = !text
   if (auto) toast = setTimeout(() => message(""), 3200)
-}
-function tone(high = false) {
-  if (!sound) return
-  const o = sound.createOscillator(),
-    gain = sound.createGain()
-  o.frequency.value = high ? 784 : 440
-  gain.gain.setValueAtTime(0.09, sound.currentTime)
-  gain.gain.exponentialRampToValueAtTime(0.0001, sound.currentTime + 0.36)
-  o.connect(gain).connect(sound.destination)
-  o.start()
-  o.stop(sound.currentTime + 0.38)
 }
 const rules = $("#rules")
 $("#guide").insertAdjacentHTML("afterbegin", icon("book"))
@@ -57,20 +48,17 @@ $("#guide").onclick = () => rules.showModal()
 $("#rules .icon").innerHTML = icon("close")
 rules.querySelectorAll("button").forEach((btn) => (btn.onclick = () => rules.close()))
 $("#sound").innerHTML = icon("mute")
-$("#sound").onclick = () => {
-  if (sound) {
-    sound.close()
-    sound = null
-    music.enable(false)
-  } else {
-    sound = new AudioContext()
-    tone(true)
-    music.enable(true)
-  }
+function setSound(value) {
+  sound = value
+  music.enable(sound)
+  videos.enable(sound)
   $("#sound").innerHTML = icon(sound ? "sound" : "mute")
-  $("#sound").title = sound ? "Ton ausschalten" : "Ton einschalten"
+  $("#sound").title = sound ? "Ton stummschalten" : "Ton einschalten"
   $("#sound").setAttribute("aria-label", $("#sound").title)
+  $("#sound").setAttribute("aria-pressed", String(sound))
 }
+$("#sound").onclick = () => setSound(!sound)
+videos.onSoundChange = setSound
 $("#full").innerHTML = icon("full")
 $("#full").hidden = !document.fullscreenEnabled
 $("#full").onclick = () =>
@@ -82,6 +70,8 @@ document.onfullscreenchange = () => {
 }
 function landing() {
   music.update(null)
+  videos.update(null)
+  $("#sound").hidden = true
   const last = localStorage.getItem("last-show")
   document.body.classList.add("home")
   main.innerHTML = `
@@ -140,10 +130,25 @@ async function refresh(room = state?.code) {
         state?.stage !== snapshot.stage ||
         state?.num !== snapshot.num ||
         state?.questionNo !== snapshot.questionNo
-      if (snapshot.buzzerId && snapshot.buzzerId !== state?.buzzerId) tone(true)
+      if (snapshot.mediaKey) {
+        if (mediaCache?.key !== snapshot.mediaKey) {
+          mediaCache = await rpc({ resource: "media", room, media_key: snapshot.mediaKey })
+          if (!mediaCache) { again = true; continue }
+        }
+        if (snapshot.stage === "lobby") {
+          snapshot.image = mediaCache.image
+          if (snapshot.host) snapshot.plan = mediaCache.plan
+        }
+        if (snapshot.game) {
+          snapshot.game.image = mediaCache.image
+          snapshot.game.questionImage = mediaCache.questionImage
+        }
+      }
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
       state = snapshot
       music.update(state)
+      videos.update(state)
+      $("#sound").hidden = !state.host
       // An incoming answer must not replace a button under another player's finger.
       if (
         !changed &&
@@ -221,11 +226,9 @@ function tick() {
   if (remaining > 0) {
     if (counter.textContent !== String(remaining)) {
       counter.textContent = remaining
-      tone()
     }
   } else {
     clearInterval(countdown)
-    if (!counter.hidden && counter.textContent) tone(true)
     counter.hidden = true
     $("#question").hidden = false
   }
@@ -263,7 +266,6 @@ function render(changed) {
     window.scrollTo(0, 0)
     if (dialog.open) dialog.close()
     if (rules.open) rules.close()
-    if (["result", "review", "final", "intro"].includes(state.stage)) tone(true)
   }
   if ($("#countdown")) {
     countdown = setInterval(tick, 50)
@@ -305,8 +307,7 @@ main.addEventListener("click", (event) => {
       return send("create", defaultPlan)
     }
     case "copy":
-    case "copy-tv":
-      return copyLink(act === "copy-tv")
+      return copyLink(false)
     case "remove":
       if (confirm(player.name + " entfernen?")) send("remove", { id: index })
       return
@@ -370,9 +371,15 @@ document.addEventListener("submit", (event) => {
     case "settings":
       try { return savePlan({ ...plan, ...readShow(form) }) }
       catch (error) { $("#form-error").textContent = error.message; return }
-    case "game-form":
-      plan.games[data.index] = readGame(form)
+    case "game-form": {
+      const rounds = readGame(form)
+      if (plan.games.length + rounds.length - (Number(data.index) < plan.games.length ? 1 : 0) > 80) {
+        $("#form-error").textContent = "Maximal 80 Runden. Bitte weniger Videos auswählen."
+        return
+      }
+      plan.games.splice(Number(data.index), Number(data.index) < plan.games.length ? 1 : 0, ...rounds)
       return savePlan(plan)
+    }
     case "play":
       return send("play", { sides: data })
     case "score":

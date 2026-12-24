@@ -1,6 +1,6 @@
 import { esc, icon, button, tool, field, numberField, nextSubmit, letters, labelType } from "./views.js"
-import { templates, defaultPrizes, defaultSoundtracks } from "./games.js"
-import { youtubeId } from "./soundtracks.js"
+import { templates, defaultPrizes } from "./games.js"
+import { saveMedia, listMedia, deleteMedia } from "./media-store.js"
 
 const dialog = document.querySelector("#editor")
 const options = (set, pick) =>
@@ -62,7 +62,7 @@ async function compress(file) {
 }
 dialog.addEventListener("change", async (event) => {
   const input = event.target
-  if (input.type !== "file" || !input.files.length) return
+  if (input.type !== "file" || !input.files.length || !input.closest(".picture")) return
   const box = input.closest(".picture")
   const feedback = box.querySelector('small[role="alert"]')
   const form = input.form
@@ -84,6 +84,53 @@ dialog.addEventListener("change", async (event) => {
   }
 })
 
+function mediaField(ref, kind, label, multiple = false) {
+  const refs = ref ? [ref] : []
+  return `<div class="media-field" data-kind="${kind}" data-refs="${esc(JSON.stringify(refs))}">
+    <label>${label}<input type="file" accept="${kind === "video" ? "video/mp4,video/webm" : "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/x-wav,audio/webm"}" ${multiple ? "multiple" : ""}></label>
+    <span class="media-names">${refs.map((r) => esc(r.name)).join(", ") || "Keine Datei ausgewählt"}</span>
+    ${button("clear-media", "Auswahl entfernen", "quiet")}
+    <small>${kind === "video" ? "MP4 mit H.264/AAC oder WebM. Empfehlung: 720p und unter 50 MB; maximal 200 MB je Video. Mehrere Dateien erzeugen je eine Runde mit eigener Wertung. Reihenfolge danach im Spielplan ändern." : "MP3 oder M4A empfohlen, außerdem AAC, OGG und WAV. Empfehlung: unter 10 MB; maximal 30 MB. Musik läuft im Loop."}</small>
+    <small>Bleibt nur in diesem Browser auf diesem Gerät. Kein Upload zu Supabase. Originaldateien aufbewahren. Maximal 1 GB lokale Medien.</small>
+    <small role="alert"></small>
+  </div>`
+}
+function mediaRefs(box) { return JSON.parse(box?.dataset.refs || "[]") }
+function selectedMedia(form, name) { return mediaRefs(form.querySelector(`[data-media="${name}"] .media-field`))[0] ?? "" }
+dialog.addEventListener("change", async (event) => {
+  const input = event.target
+  const box = input.closest(".media-field")
+  if (!box || input.type !== "file" || !input.files.length) return
+  const form = input.form, feedback = box.querySelector('[role="alert"]')
+  input.disabled = true
+  form.querySelector(".primary").disabled = true
+  feedback.textContent = "Wird lokal gespeichert …"
+  const refs = []
+  try {
+    for (const file of input.files) refs.push(await saveMedia(file, box.dataset.kind))
+    box.dataset.refs = JSON.stringify(refs)
+    if (box.dataset.kind === "video" && form.elements.rules.value === templates.manual.rules) {
+      form.elements.rules.value = "Schaut euch das Video gemeinsam an. Wer nicht lacht, gewinnt. Die Spielleitung wählt anschließend die Gewinner aus."
+      if (form.elements.title.value === templates.manual.title) form.elements.title.value = "Nicht lachen"
+      form.elements.mode.value = "all"
+      form.elements.mode.onchange()
+    }
+    box.querySelector(".media-names").textContent = refs.map((r) => `${r.name} (${(r.size / 1024 ** 2).toFixed(1)} MB)`).join(", ")
+    feedback.textContent = "Lokal gespeichert. Kein Upload."
+  } catch (e) {
+    // Keep successfully stored files selectable if a later file fails.
+    if (refs.length) {
+      box.dataset.refs = JSON.stringify(refs)
+      box.querySelector(".media-names").textContent = refs.map((r) => r.name).join(", ")
+    }
+    feedback.textContent = e.message
+  } finally {
+    input.value = ""
+    input.disabled = false
+    form.querySelector(".primary").disabled = !!form.querySelector('input[type="file"]:disabled')
+  }
+})
+
 export function editShow(plan) {
   modal(
     "Show anpassen",
@@ -91,9 +138,10 @@ export function editShow(plan) {
     field("title", "Showtitel", plan.title, 'required maxlength="60"') +
       picture(plan.image, "Titelbild") +
       numberField("chips", "Startchips pro Person", plan.chips, 1, 99999) +
-      "<h2>Soundtracks</h2><p>Ton nur am Vorführgerät einschalten. Das Intro läuft bei der ersten Spielankündigung, die Spielmusik nach jeder Vorstellung. Leeres Feld deaktiviert den jeweiligen Track.</p>" +
-      field("introTrack", "Intro · YouTube-Link", (plan.soundtracks ?? defaultSoundtracks).intro, 'type="url" maxlength="500" placeholder="https://youtu.be/…"') +
-      field("gameTrack", "Nach der Spielvorstellung · YouTube-Link", (plan.soundtracks ?? defaultSoundtracks).game, 'type="url" maxlength="500" placeholder="https://youtu.be/…"') +
+      "<h2>Musik am Admin-Gerät</h2><p>Ton oben einmal einschalten. Das Intro begleitet die erste Ankündigung, die Spielmusik läuft während der Spiele im Loop. Stummschalten lässt sie weiterlaufen. Bei Videorunden bleibt die Musik aus.</p>" +
+      `<div data-media="intro">${mediaField(plan.soundtracks?.intro, "audio", "Intro-Datei")}</div>` +
+      `<div data-media="game">${mediaField(plan.soundtracks?.game, "audio", "Standard-Spielmusik")}</div>` +
+      `<details><summary>Lokale Medien verwalten</summary><p>Dateien bleiben auf diesem Gerät. Löschen betrifft auch andere Spielpläne, die dieselbe Datei verwenden.</p><div id="stored-media"></div></details>` +
       "<h2>Preise für die Siegerehrung</h2>" +
       (plan.prizes ?? defaultPrizes)
         .map(
@@ -104,11 +152,19 @@ export function editShow(plan) {
         )
         .join(""),
   )
+  showStoredMedia()
+}
+async function showStoredMedia() {
+  const list = dialog.querySelector("#stored-media")
+  if (!list) return
+  try {
+    const refs = await listMedia()
+    if (!list.isConnected) return
+    list.innerHTML = refs.map((ref) => `<div class="line"><span>${esc(ref.name)} · ${(ref.size / 1024 ** 2).toFixed(1)} MB</span>${button("delete-media", "Datei löschen", "quiet", `data-id="${esc(ref.id)}"`)}</div>`).join("") || "Keine lokalen Medien gespeichert."
+  } catch (e) { list.textContent = e.message }
 }
 export function readShow(form) {
-  const soundtracks = { intro: form.elements.introTrack.value.trim(), game: form.elements.gameTrack.value.trim() }
-  if (Object.values(soundtracks).some((link) => link && !youtubeId(link)))
-    throw new Error("Bitte gültige YouTube-Videolinks eingeben oder das Musikfeld leer lassen.")
+  const soundtracks = { intro: selectedMedia(form, "intro"), game: selectedMedia(form, "game") }
   return {
     soundtracks,
     title: form.elements.title.value.trim(),
@@ -150,10 +206,22 @@ function numberQuestions() {
   dialog.querySelector('[data-act="add-question"]').disabled = cards.length >= 100
 }
 
-dialog.addEventListener("click", (event) => {
+dialog.addEventListener("click", async (event) => {
   const btn = event.target.closest("button[data-act]")
   if (!btn) return
   const act = btn.dataset.act
+  if (act === "delete-media") {
+    if (!confirm("Diese Datei dauerhaft von diesem Gerät löschen? Betroffene Spielpläne benötigen danach die Originaldatei erneut.")) return
+    try { await deleteMedia(btn.dataset.id); await showStoredMedia() }
+    catch (e) { dialog.querySelector("#form-error").textContent = e.message }
+    return
+  }
+  if (act === "clear-media") {
+    const box = btn.closest(".media-field")
+    box.dataset.refs = "[]"
+    box.querySelector(".media-names").textContent = "Keine Datei ausgewählt"
+    return
+  }
   if (act === "dismiss") return dialog.close()
   if (act === "clear-image") {
     const box = btn.closest(".picture")
@@ -189,6 +257,10 @@ export function editGame(plan, index) {
       ${field("title", "Spielname", g.title, 'required maxlength="80"')}
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
+      ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos · optional", true)}</div>` : ""}
+      <label>Hintergrundmusik<select name="music">${options({ default: "Standard-Spielmusik", custom: "Eigene Audiodatei", off: "Keine Musik" }, g.music ?? "default")}</select></label>
+      <div data-media="audio">${mediaField(g.audio, "audio", "Eigene Spielmusik")}</div>
+      <small>Bei Spielen mit Video wird keine Hintergrundmusik abgespielt.</small>
       <div class="pair">
         <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
         ${numberField("size", "Personen je Team", g.size, 1, 20)}
@@ -207,6 +279,8 @@ export function editGame(plan, index) {
         ${button("add-question", icon("plus") + "Frage hinzufügen", "secondary")}`
       }`
     const els = form.elements
+    els.music.onchange = () => { form.querySelector('[data-media="audio"]').hidden = els.music.value !== "custom" }
+    els.music.onchange()
     els.mode.onchange = () => {
       const all = els.mode.value === "all"
       for (const field of [els.size, els.base, els.factor, els.prize]) {
@@ -231,6 +305,8 @@ export function editGame(plan, index) {
 export function readGame(form) {
   const els = form.elements
   const g = {
+    music: els.music.value,
+    audio: els.music.value === "custom" ? selectedMedia(form, "audio") : "",
     type: els.type.value,
     mode: els.mode.value,
     title: els.title.value.trim(),
@@ -255,5 +331,9 @@ export function readGame(form) {
       return q
     })
   }
-  return g
+  const videos = g.type === "manual" ? mediaRefs(form.querySelector('[data-media="video"] .media-field')) : []
+  return videos.length ? videos.map((video, i) => ({
+    ...g, video, music: "off", audio: "",
+    title: videos.length > 1 ? g.title.slice(0, 65) + " · Video " + (i + 1) : g.title,
+  })) : [g]
 }

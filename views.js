@@ -1,6 +1,6 @@
 import qr from "./assets/qr.js"
 import { rank, formatMode, defaultPrizes } from "./games.js"
-const tv = new URL(location.href).searchParams.has("tv")
+const tv = false
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -139,8 +139,7 @@ function controls(s) {
     ${
       s.host
         ? `<div class="actions">${s.stage === "lobby" ? primary("next", "Show starten", s.players.length ? "" : "disabled") : ""}
-      <a class="button" target="_blank" rel="noopener" href="${joinLink(s.code, true)}">${icon("tv")} TV-Ansicht</a>
-      ${button("copy-tv", "TV-Link", "", 'title="TV-Link kopieren"')}</div>`
+      <small>Admin-Bildschirm per HDMI teilen</small></div>`
         : ""
     }
     ${tv ? "<b>Raum " + s.code + "</b>" : ""}</div>`
@@ -317,7 +316,7 @@ function scoringControls(s) {
     g.mode !== "all" && last ? numberField("factor", "Multiplikator", s.factor ?? g.factor, 1, 100) : ""
   if (g.type === "buzzer")
     return `
-    ${g.answer ? `<p>Nur Spielleitung · <strong>${esc(g.answer)}</strong></p>` : ""}
+    ${g.answer ? `<details><summary>Musterlösung anzeigen · am geteilten Bildschirm sichtbar</summary><p>${esc(g.answer)}</p></details>` : ""}
     <div class="inline">${factor}${
       s.buzzerId
         ? '<button class="wrong" data-verdict="wrong">Falsch</button><button class="primary" data-verdict="correct">Richtig</button>'
@@ -328,7 +327,7 @@ function scoringControls(s) {
 function live(s, me) {
   const manual = s.game.type === "manual"
   return `<section class="panel">
-    ${manual ? `<h2>${s.host ? "Wer hat gewonnen?" : "Jetzt spielen"}</h2>` : question(s, me)}
+    ${manual ? `<h2>${s.host ? "Wer hat gewonnen?" : "Jetzt spielen"}</h2>${s.game.hasVideo ? "<p>Video gemeinsam am großen Bildschirm ansehen. Danach wählt die Spielleitung die Gewinner. Nicht ausgewählte Personen erhalten keinen Gewinn.</p>" : ""}` : question(s, me)}
     ${
       manual || s.host
         ? `<form id="score" ${manual ? "" : "hidden"}>

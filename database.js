@@ -27,7 +27,8 @@ export async function database(path) {
     )
   }
   await db.exec(await readFile(new URL("./supabase/migrations/20261222090000_geelympiade.sql", import.meta.url), "utf8"))
-  async function rpc(uid, { room, action, data = {}, tv = false, known_revision = null }) {
+  await db.exec(await readFile(new URL("./supabase/migrations/20261224211231_local_admin_media.sql", import.meta.url), "utf8"))
+  async function rpc(uid, { room, action, data = {}, tv = false, known_revision = null, resource, media_key = null }) {
     return db.transaction(async (tx) => {
       await tx.query("select set_config('show.uid', $1, true)", [uid])
       const { rows } = action
@@ -36,7 +37,9 @@ export async function database(path) {
             action,
             JSON.stringify(data),
           ])
-        : await tx.query("select public.show_state($1,$2,$3) as result", [room, tv, known_revision])
+        : resource === "media"
+          ? await tx.query("select public.show_media($1,$2) as result", [room, media_key])
+          : await tx.query("select public.show_state($1,$2,$3) as result", [room, tv, known_revision])
       return rows[0].result
     })
   }

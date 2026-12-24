@@ -27,7 +27,8 @@ export async function rpc(payload) {
     }
     if (!client) await (pending ??= connect().finally(() => (pending = null)))
     const { data, error } = await client
-      .rpc(payload.action ? "show_action" : "show_state", payload)
+      .rpc(payload.resource === "media" ? "show_media" : payload.action ? "show_action" : "show_state",
+        payload.resource === "media" ? { room: payload.room, media_key: payload.media_key } : payload)
       .abortSignal(AbortSignal.timeout(15000))
     if (error) {
       if (error.code === "P0001") throw new Error(error.message)

@@ -1,42 +1,35 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { youtubeId, soundtrackCue, SoundtrackPlayer } from "../soundtracks.js"
+import { soundtrackCue } from "../soundtracks.js"
+import { validateFile, mediaLimits } from "../media-store.js"
+import { upgradePlan } from "../games.js"
+const ref = { id: "local-audio", kind: "audio", name: "party.mp3", size: 100 }
+const state = { host: true, code: "AABBCCDD", num: 1, questionNo: 1, game: {}, soundtracks: { intro: ref, game: ref } }
 
-const intro = "https://youtu.be/fFfawBdGNm0?is=nXf8g2SsxFHgYic6"
-const game = "https://www.youtube.com/watch?v=cCIK56XIrO4"
-const state = { code: "AABBCCDD", num: 1, questionNo: 1, soundtracks: { intro, game } }
-
-test("YouTube links support shared and watch URLs and reject unsafe sources", () => {
-  assert.equal(youtubeId(intro), "fFfawBdGNm0")
-  assert.equal(youtubeId(game), "cCIK56XIrO4")
-  assert.equal(youtubeId("https://youtube.com/shorts/cCIK56XIrO4"), "cCIK56XIrO4")
-  for (const link of ["", "javascript:alert(1)", "http://youtu.be/cCIK56XIrO4", "https://youtube.com.example.org/watch?v=cCIK56XIrO4", "https://youtu.be/invalid"]) {
-    assert.equal(youtubeId(link), null)
-  }
-})
-
-test("Music follows the opening and each presentation without restarting for later questions", () => {
-  assert.equal(soundtrackCue({ ...state, stage: "intro" }).kind, "intro")
+test("Music loops across questions and review, obeys game overrides, and never loads on phones or video rounds", () => {
+  assert.ok(soundtrackCue({ ...state, stage: "intro" }))
   assert.equal(soundtrackCue({ ...state, stage: "intro", num: 2 }), null)
-  const cue = soundtrackCue({ ...state, stage: "bet" })
-  assert.equal(cue.kind, "game")
-  assert.equal(soundtrackCue({ ...state, stage: "lineup" }).key, cue.key)
-  assert.equal(soundtrackCue({ ...state, stage: "live" }).key, cue.key)
-  assert.notEqual(soundtrackCue({ ...state, num: 2, stage: "live" }).key, cue.key)
-  for (const stage of ["lobby", "review", "result", "standings", "final"]) {
-    assert.equal(soundtrackCue({ ...state, stage }), null)
-  }
-  assert.equal(soundtrackCue({ ...state, stage: "live", questionNo: 2 }), null)
-  assert.equal(soundtrackCue({ ...state, stage: "bet", soundtracks: { game: "" } }), null)
-  assert.equal(soundtrackCue(null), null)
+  const cue = soundtrackCue({ ...state, stage: "live" })
+  for (const stage of ["bet", "lineup", "live", "review"]) assert.equal(soundtrackCue({ ...state, stage }).key, cue.key)
+  assert.equal(soundtrackCue({ ...state, stage: "live", questionNo: 2 }).key, cue.key)
+  for (const stage of ["lobby", "result", "standings", "final"]) assert.equal(soundtrackCue({ ...state, stage }), null)
+  for (const game of [{ video: { id: "clip" } }, { music: "off" }]) assert.equal(soundtrackCue({ ...state, stage: "live", game }), null)
+  assert.equal(soundtrackCue({ ...state, stage: "live", host: false }), null)
+  assert.equal(soundtrackCue({ ...state, stage: "live", game: { music: "custom", audio: { ...ref, id: "override" } } }).ref.id, "override")
+  assert.equal(soundtrackCue({ ...state, stage: "live", soundtracks: { game: "https://youtu.be/old" } }), null)
 })
 
-test("Disabled music never creates a third party frame", () => {
-  let cleared = 0
-  const container = { replaceChildren() { cleared++ } }
-  const player = new SoundtrackPlayer(container)
-  player.update({ ...state, stage: "intro" })
-  assert.equal(container.hidden, true)
-  assert.equal(cleared, 1)
-  assert.equal(player.key, null)
+test("File imports enforce media type and local size limits", () => {
+  validateFile({ type: "audio/mp4", size: 1200 }, "audio")
+  validateFile({ type: "video/mp4", size: 1200 }, "video")
+  assert.throws(() => validateFile({ type: "video/quicktime", size: 100 }, "video"), /MP4/)
+  assert.throws(() => validateFile({ type: "video/mp4", size: mediaLimits.video + 1 }, "video"), /200 MB/)
+  assert.throws(() => validateFile({ type: "audio/mpeg", size: mediaLimits.audio + 1 }, "audio"), /30 MB/)
+  assert.throws(() => validateFile({ type: "audio/mpeg", size: 0 }, "audio"), /leer/)
+})
+
+test("Reused plans remove legacy YouTube tracks while keeping local files", () => {
+  const plan = upgradePlan({ games: [], soundtracks: { intro: "https://youtu.be/old", game: ref } })
+  assert.equal(plan.soundtracks.intro, "")
+  assert.deepEqual(plan.soundtracks.game, ref)
 })

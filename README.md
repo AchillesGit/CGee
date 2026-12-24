@@ -1,6 +1,6 @@
 # GeeLympiade
 
-Eine Gameshow für einen gemeinsamen Bildschirm, die Spielleitung und die Handys der Mitspieler. Alle öffnen dieselbe Seite. Die Spielleitung erstellt den Raum und öffnet **TV-Ansicht** auf dem großen Bildschirm. Auf einem zweiten Gerät funktioniert auch der **TV-Link**. Die Mitspieler scannen den QR-Code oder geben auf der Startseite ihren Spielcode und Namen ein.
+Eine Gameshow für einen gemeinsamen Bildschirm, die Spielleitung und die Handys der Mitspieler. Alle öffnen dieselbe Seite. Die Spielleitung erstellt den Raum im Browser des Vorführ-Laptops und teilt diesen Bildschirm per HDMI. Die Mitspieler scannen den QR-Code oder geben auf der Startseite ihren Spielcode und Namen ein.
 
 ## Im eigenen WLAN starten
 
@@ -13,7 +13,7 @@ npm start
 
 Öffne die vom Terminal ausgegebene WLAN-Adresse, zum Beispiel `http://192.168.1.30:3000/`. Bei mehreren Netzwerkkarten die Adresse des gemeinsamen WLANs wählen. Das Gastnetz muss Verbindungen zwischen den Geräten erlauben. Den Laptop während der Show eingeschaltet lassen. Der Port lässt sich über die Umgebungsvariable `PORT` ändern.
 
-Der Server läuft über HTTP im vertrauten lokalen Netz. Er benötigt nach der Installation keine Internetverbindung. Die eingebettete PostgreSQL-Datenbank (PGlite) speichert die Räume in `.spielabend/`. Ein Neuladen oder ein Serverneustart erhält den Spielstand. Dieselbe Adresse und dasselbe Browserprofil verwenden, damit die Rolle über das Sitzungscookie wiederhergestellt wird. Die Spielleitung und jeder Mitspieler brauchen jeweils ein eigenes Browserprofil oder Gerät. Die TV-Ansicht kann im zweiten Tab der Spielleitung geöffnet werden.
+Der Server läuft über HTTP im vertrauten lokalen Netz. Er benötigt nach der Installation keine Internetverbindung. Die eingebettete PostgreSQL-Datenbank (PGlite) speichert die Räume in `.spielabend/`. Ein Neuladen oder ein Serverneustart erhält den Spielstand. Dieselbe Adresse und dasselbe Browserprofil verwenden, damit die Rolle über das Sitzungscookie wiederhergestellt wird. Die Spielleitung und jeder Mitspieler brauchen jeweils ein eigenes Browserprofil oder Gerät. Audio und Video werden nur im Browser der Spielleitung abgespielt. Für den lokalen Medienspeicher einen aktuellen Browser auf demselben Admin-Laptop verwenden.
 
 ## Online mit Supabase und GitHub Pages
 
@@ -21,10 +21,11 @@ Der Server läuft über HTTP im vertrauten lokalen Netz. Er benötigt nach der I
 2. Bei einer neuen Installation oder nach der alten Schätzspiel-Version zuerst [die Show-Migration](supabase/migrations/20261216090000_show.sql) ausführen. Wenn die Gameshow bereits eingerichtet ist, entfällt dieser Schritt.
 3. Im SQL Editor einmal [die Erweiterung für Teams, Buzzer und Fragenserien](supabase/migrations/20261220090000_rounds.sql) ausführen. Danach die aktualisierten Dateien veröffentlichen und alle Geräte neu laden. Am besten zwischen zwei Shows aktualisieren. Beim lokalen Start mit `npm start` erfolgt die Migration automatisch.
 4. Einmal [die GeeLympiade-Migration](supabase/migrations/20261222090000_geelympiade.sql) ausführen. Sie ergänzt die Musik-Konfiguration und benennt die alten Standardtitel um. Eigene Titel bleiben erhalten. Lokal wird sie beim Start automatisch angewendet.
-5. In `online-config.js` die Projekt-URL und den öffentlichen Publishable Key prüfen. Nur öffentliche Werte verwenden. Für direkte Aktualisierungen öffentliche Realtime-Kanäle zulassen. Der Kanal meldet allein eine Änderung. Die jeweilige Ansicht lädt den sichtbaren Spielstand über eine Datenbankfunktion. Zusätzlich wird alle 3,5 Sekunden synchronisiert.
-6. Über GitHub Pages den Projektstamm veröffentlichen. Die Seite läuft ohne Build. Ein normaler statischer Webserver nutzt ebenfalls Supabase. Nur `npm start` verwendet die lokale Datenbank.
+5. Danach [die Migration für lokale Admin-Medien](supabase/migrations/20261224211231_local_admin_media.sql) ausführen. Sie entfernt alte YouTube-Tracks und trennt Bilder und Spielplan von häufigen Statusantworten. Anschließend alle Geräte neu laden.
+6. In `online-config.js` die Projekt-URL und den öffentlichen Publishable Key prüfen. Nur öffentliche Werte verwenden. Für direkte Aktualisierungen öffentliche Realtime-Kanäle zulassen. Der Kanal meldet allein eine Änderung. Die jeweilige Ansicht lädt den sichtbaren Spielstand über eine Datenbankfunktion. Zusätzlich wird alle 3,5 Sekunden synchronisiert.
+7. Über GitHub Pages den Projektstamm veröffentlichen. Die Seite läuft ohne Build. Ein normaler statischer Webserver nutzt ebenfalls Supabase. Nur `npm start` verwendet die lokale Datenbank.
 
-Beide Betriebsarten führen die gleichen Spielregeln aus. Räume werden getrennt gespeichert. Den Raumcode nur mit der Runde teilen, denn wer ihn kennt, kann die TV-Ansicht öffnen.
+Beide Betriebsarten führen die gleichen Spielregeln aus. Räume werden getrennt gespeichert. Den Raumcode nur mit der Runde teilen. Der frühere TV-Modus ist aus der Bedienung entfernt; die Spielleitung teilt ihren Admin-Bildschirm direkt.
 
 ## Spielplan vorbereiten
 
@@ -39,13 +40,25 @@ Beide Betriebsarten führen die gleichen Spielregeln aus. Räume werden getrennt
 
 Das helle Olympia-Theme zeigt fünf farbige Krokodilkränze in der Anordnung der Referenz. Dafür wird der bereits mitgelieferte transparente Kranz verwendet und im Browser eingefärbt. Die neuen Chat-Bilder sind nicht als Dateien im Repository vorhanden; als exaktes Motiv lässt sich das zusammengesetzte Bild unter **Show anpassen → Titelbild → Datei wählen** hochladen.
 
-Unter **Show anpassen → Soundtracks** sind die beiden gewünschten YouTube-Links voreingestellt. Der Intro-Track begleitet die erste Spielankündigung. Nach jeder Spielvorstellung startet beim Wechsel zur Einsatzphase bzw. direkt zum Spiel der zweite Track. Er startet bei Geboten und Aufstellungsänderungen nicht erneut und endet beim Auflösen der ersten Frage bzw. des Vor-Ort-Spiels. Weitere Fragen starten ihn nicht erneut. Leere Musikfelder deaktivieren den jeweiligen Track.
+Unter **Show anpassen → Musik am Admin-Gerät** können ein Intro und eine Standard-Spielmusik als Datei ausgewählt werden. Im Spieleeditor lassen sich die Standardmusik, eine eigene Audiodatei oder keine Musik wählen. MP3 und M4A werden empfohlen; AAC, OGG, WAV und Audio-WebM sind ebenfalls möglich. Empfehlung unter 10 MB, Grenze 30 MB pro Audiodatei. Es gibt keine YouTube-Player, vorbelegten Musiklinks oder neu generierten Klänge mehr.
 
-Am TV bzw. Vorführgerät einmal **Ton einschalten** drücken. Andere Geräte stumm lassen, um doppelte Wiedergabe zu vermeiden. Die Freigabe gilt nur für den aktuellen Tab und muss nach einem Neuladen erneut erfolgen. Der sichtbare YouTube-Player mit Pause, Lautstärke und einem Link zu YouTube steht unter dem Spielbereich. Sollte der Browser Autoplay verhindern, dort Play drücken. Das Ausschalten des Tons entfernt den Player und beendet die Musik. Ohne Tonfreigabe wird kein YouTube-Player geladen.
+Die erste Spielankündigung verwendet die Intro-Datei. Ab der Einsatzphase bzw. dem tatsächlichen Spielstart läuft die Spielmusik als Schleife durch alle Fragen und Auflösungen. Mit der Spielabrechnung endet sie. Bei einer Videorunde bleibt die Hintergrundmusik in sämtlichen Phasen aus. Am Admin-Gerät oben einmal **Ton einschalten** drücken. **Ton stummschalten** setzt nur die Stummschaltung; die Wiedergabeposition läuft weiter. Die Freigabe und Stummschaltung gelten für diesen Tab und werden nach Neuladen zurückgesetzt. Falls der Browser automatischen Ton blockiert, erscheint **Wiedergabe starten**. Teilnehmende erhalten keine Medienreferenzen und laden keine Audio- oder Videodateien.
 
-Die Musik braucht eine Internetverbindung. Einbettung, Werbung und Verfügbarkeit hängen von YouTube und den Einstellungen des Rechteinhabers ab. Für die Verwendung beim Event müssen die nötigen Musikrechte vorliegen. Es werden keine Audiodateien von YouTube heruntergeladen oder in Supabase gespeichert.
+## Eigene Videos und lokale Dateien
 
-PNG- und JPEG-Fragebilder funktionieren auch mit Supabase Free. Die App speichert die im Browser verkleinerten Bilder im Spielplan in der Datenbank; ein Storage-Bucket ist dafür nicht nötig. Das Limit von 4 MB gilt für den gesamten Plan, nicht pro Bild. Datenbank- und Übertragungskontingente des Projekts gelten weiterhin; bei vielen Bildern oder vielen Teilnehmern bevorzugt Bildlinks verwenden.
+Im Editor eines **Vor-Ort-Spiels** lassen sich eine oder mehrere Videodateien auswählen. Für „Nicht lachen“ empfehlen sich **Alle gegen alle**, keine Staffelung und beispielsweise 20 Punkte pro Video. Jede ausgewählte Datei erzeugt eine eigene Runde mit eigener manueller Wertung. Die Reihenfolge lässt sich danach im Spielplan ändern; **Mischen** mischt auch diese Runden. Bei Teamspielen gelten die normalen Einsätze erneut pro Videorunde. Für eine gemeinsame Videoserie ohne neue Einsätze deshalb **Alle gegen alle** verwenden.
+
+Videos am besten als MP4 mit H.264-Bild und AAC-Ton exportieren; WebM wird ebenfalls angenommen. MOV/HEVC wird wegen wechselnder Browserunterstützung nicht importiert. Empfehlung: 720p und unter 50 MB, maximal 200 MB pro Video. Maximal 1 GB lokale Medien insgesamt, abhängig vom tatsächlich verfügbaren Browserspeicher auch weniger. Der Import zeigt Größe und Fehler direkt an. Es erfolgt keine automatische Videokompression.
+
+Nach **Spiel starten** erscheint das Video oberhalb des Spielbereichs. Die Spielleitung startet und pausiert es mit den Videosteuerungen; dort sind auch Spulen und Vollbild möglich. Es gibt keinen automatischen Clipwechsel. Nach dem Video unten die Gewinner auswählen und **Auswerten** drücken. Nicht ausgewählte Personen erhalten keinen Gewinn. Über **Zum Zwischenstand → Nächstes Spiel** entscheidet die Spielleitung, wann die nächste Runde beginnt. Der Lautsprecher oben schaltet auch den Videoton stumm, ohne das Video anzuhalten.
+
+**Audio- und Videodateien werden ausschließlich in IndexedDB dieses Browsers gespeichert. Sie werden weder zu Supabase noch zu GitHub hochgeladen.** Im gemeinsamen Spielplan stehen nur Kennung, Dateiname, Medientyp und Größe. Vorbereitung und Show müssen im selben Browserprofil, auf demselben Gerät und unter derselben Seitenadresse stattfinden. Andere Admin-Geräte haben die Dateien nicht automatisch. Originaldateien aufbewahren und vor der Show alle Clips testen. Browser können Speicher löschen; Privatmodus und das Löschen von Website-Daten vermeiden. Fehlt eine Datei, bietet die Wiedergabe eine erneute lokale Auswahl derselben Originaldatei an. Unter **Show anpassen → Lokale Medien verwalten** können nicht mehr benötigte Dateien gelöscht werden; betroffene Pläne benötigen sie danach erneut.
+
+## Supabase-Verbrauch
+
+Für Audio und Video entsteht **kein Supabase-Dateispeicher und kein Supabase-Medientransfer**. Spielstände enthalten ausschließlich kleine Metadaten. Bilder und der Host-Spielplan werden über `show_media` getrennt geladen: der Plan einmal pro Konfigurationsstand, ein Fragebild einmal pro aktiver Frage und Browser. Antworten anderer Spieler lösen keinen erneuten Bildtransfer aus. Revisionsabfragen bei unverändertem Zustand liefern nur die Revisionsnummer. PNG/JPEG werden weiterhin im Browser verkleinert und als Bestandteil des Spielplans gespeichert; dessen Grenze beträgt 4 MB.
+
+Das reduziert den Verbrauch für 10–20 Personen erheblich, garantiert aber kein unbegrenztes Free-Kontingent. Sonstiger Monatsverbrauch, erneute Browserstarts und weitere Shows zählen weiterhin. Vor dem Abend den Supabase-Verbrauch prüfen und einen Probelauf mit der erwarteten Teilnehmerzahl machen. Bei Nutzung des lokalen Servers findet auch der Spielablauf ohne Supabase statt.
 
 ## Aufstellung und Einsatz
 
@@ -75,4 +88,4 @@ Jede digitale Frage beginnt mit fünf Sekunden Countdown. Nach dem Auflösen sta
 
 ## Tests
 
-`npm test` startet die Datenbanktests mit einer temporären Datenbank. Die Tests prüfen unter anderem Rollen, verdeckte Gebote, Freichips, feste und gestaffelte Gewinne, Teamantworten, Buzzer-Sperren, Fragenfolgen, Zeitmessung und Gleichstände.
+`npm test` startet die Datenbanktests mit einer temporären Datenbank. Die Tests prüfen unter anderem Rollen, verdeckte Gebote, Freichips, feste und gestaffelte Gewinne, Teamantworten, Buzzer-Sperren, Fragenfolgen, Zeitmessung, Gleichstände, lokale Medienreferenzen, Dateigrenzen, Medienzugriff und kleine Statusantworten ohne wiederholte Bilder.

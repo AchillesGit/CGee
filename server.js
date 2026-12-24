@@ -74,7 +74,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (
-      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|soundtracks\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
+      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|soundtracks\.js|media-store\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
         pathname,
       )
     ) {
