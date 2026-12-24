@@ -142,6 +142,7 @@ async function refresh(room = state?.code) {
         if (snapshot.game) {
           snapshot.game.image = mediaCache.image
           snapshot.game.questionImage = mediaCache.questionImage
+          snapshot.game.answerImage = mediaCache.answerImage
         }
       }
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)

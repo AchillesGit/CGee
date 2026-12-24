@@ -28,6 +28,7 @@ export async function database(path) {
   }
   await db.exec(await readFile(new URL("./supabase/migrations/20261222090000_geelympiade.sql", import.meta.url), "utf8"))
   await db.exec(await readFile(new URL("./supabase/migrations/20261224211231_local_admin_media.sql", import.meta.url), "utf8"))
+  await db.exec(await readFile(new URL("./supabase/migrations/20261224213708_answer_images.sql", import.meta.url), "utf8"))
   async function rpc(uid, { room, action, data = {}, tv = false, known_revision = null, resource, media_key = null }) {
     return db.transaction(async (tx) => {
       await tx.query("select set_config('show.uid', $1, true)", [uid])

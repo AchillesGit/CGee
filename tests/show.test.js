@@ -24,7 +24,7 @@ async function setup(game, names = ["Lea", "Tom", "Kai"]) {
     if (state?.mediaKey && !tv) {
       const media = await db.rpc(id, { room, resource: "media", media_key: state.mediaKey })
       if (state.host && state.stage === "lobby") state.plan = media.plan
-      if (state.game) Object.assign(state.game, { image: media.image, questionImage: media.questionImage })
+      if (state.game) Object.assign(state.game, { image: media.image, questionImage: media.questionImage, answerImage: media.answerImage })
     }
     return state
   }
@@ -419,4 +419,60 @@ test("Twenty-player answer traffic stays small with an inline question image", a
   assert.deepEqual(unchanged, { revision: heartbeat.revision })
   assert.ok(statusBytes < 6 * 1024 ** 2)
   t.diagnostic(`400 changed JSON snapshots for 20 players: ${statusBytes} bytes; question image fetched separately once per device.`)
+})
+
+test("Answer images stay private until each reveal, then use a new cache key", async () => {
+  const firstAnswer = "data:image/jpeg;base64," + "A".repeat(80000)
+  const secondAnswer = "assets/show.webp"
+  const { host, read, doAction, ids } = await setup({
+    ...templates.estimate,
+    questions: [
+      { question: "Erste Frage", answer: 42, image: "assets/wreath.webp", answerImage: firstAnswer },
+      { question: "Zweite Frage", answer: 7, answerImage: secondAnswer },
+    ],
+  })
+  const room = (await read()).code
+  const mediaFor = async (id, state) => db.rpc(id, { room, resource: "media", media_key: state.mediaKey })
+  await doAction("next")
+  assert.equal((await mediaFor(ids[0], await read())).answerImage, null)
+  await doAction("play")
+  const live = await read()
+  for (const id of [host, ...ids]) {
+    assert.equal((await mediaFor(id, live)).answerImage, null)
+    const raw = await db.rpc(id, { room })
+    assert.equal(raw.game.answerImage, undefined)
+    assert.ok(!JSON.stringify(raw).includes(firstAnswer))
+  }
+  await waitForStart({ read })
+  await doAction("score")
+  const review = await read()
+  assert.equal(review.stage, "review")
+  assert.notEqual(review.mediaKey, live.mediaKey)
+  assert.equal(review.game.answerImage, firstAnswer)
+  assert.equal((await mediaFor(ids[0], review)).answerImage, firstAnswer)
+  assert.equal(await db.rpc(ids[0], { room, resource: "media", media_key: live.mediaKey }), null)
+  await doAction("nextQuestion")
+  const second = await read()
+  assert.equal(second.game.answerImage, null)
+  assert.notEqual(second.mediaKey, review.mediaKey)
+  assert.equal((await mediaFor(ids[0], second)).answerImage, null)
+  await waitForStart({ read })
+  await doAction("score")
+  const result = await read()
+  assert.equal(result.stage, "result")
+  assert.equal(result.game.answerImage, secondAnswer)
+  const raw = await db.rpc(ids[0], { room })
+  assert.equal(raw.game.answerImage, undefined)
+  assert.equal((await mediaFor(ids[0], result)).answerImage, secondAnswer)
+})
+
+test("Answer image validation accepts normal links and rejects malformed or oversized data", async () => {
+  const { read, doAction } = await setup(templates.quiz)
+  const plan = (await read()).plan
+  const configure = (answerImage) => doAction("configure", {
+    plan: { ...plan, games: [{ ...plan.games[0], questions: [{ ...plan.games[0].questions[0], answerImage }] }] },
+  })
+  for (const image of ["", "https://example.com/solution.jpg", "./assets/show.webp", "data:image/jpeg;base64,YQ=="]) await configure(image)
+  for (const image of [null, 42, {}, "javascript:alert(1)", "data:image/jpeg;base64," + "A".repeat(180000)])
+    await assert.rejects(configure(image), /Antwortbild/)
 })

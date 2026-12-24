@@ -2235,3 +2235,6 @@ button.wrong { background: #ae2135; color: #fff; }
 #stored-media .line { align-items: start; }
 #stored-media .line span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 #stored-media button { flex: none; }
+.answer-picture { display: grid; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 12px; }
+.answer-picture figcaption { color: var(--gold); font-weight: 750; }
+.answer-picture .cover { max-width: 100%; max-height: min(60svh, 520px); margin-inline: auto; }

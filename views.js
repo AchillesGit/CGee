@@ -51,9 +51,9 @@ const field = (key, label, value, attrs = "") =>
 const numberField = (key, label, value, min, max) =>
   field(key, label, value, `type="number" inputmode="numeric" min="${min}" max="${max}" required`)
 const tag = (label) => `<span class="tag">${label}</span>`
-const cover = (image) =>
+const cover = (image, alt = "") =>
   image && (image.startsWith("data:image/jpeg;base64,") || /^(https:\/\/|\.?\/?assets\/)[^\s]+$/i.test(image))
-    ? `<img class="cover" referrerpolicy="no-referrer" src="${esc(image)}" alt="">`
+    ? `<img class="cover" referrerpolicy="no-referrer" src="${esc(image)}" alt="${esc(alt)}">`
     : ""
 function banner(title, subtitle, eyebrow, image) {
   return `<section class="banner">
@@ -365,7 +365,8 @@ function result(s) {
     ${
       digital
         ? `<div class="prompt"><div><small>Frage ${s.questionNo} von ${g.questionCount}</small><p>${esc(g.question)}</p>
-      ${solution ? `<strong>Richtige Antwort · ${solution}</strong>` : ""}</div>${cover(g.questionImage)}</div>`
+      ${solution ? `<strong>Richtige Antwort · ${solution}</strong>` : ""}</div>${cover(g.questionImage)}</div>
+        ${g.answerImage ? `<figure class="answer-picture"><figcaption>Antwortbild</figcaption>${cover(g.answerImage, "Bild zur richtigen Antwort")}</figure>` : ""}`
         : ""
     }
     ${!sorted.some((p) => position(p) === 1) ? "<p>Niemand hat gewonnen.</p>" : ""}

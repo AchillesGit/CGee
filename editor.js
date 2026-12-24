@@ -193,8 +193,10 @@ function questionCard(type, q = {}) {
   return `<div class="edit-card question-card">
     <div class="bar"><strong></strong>${tool("delete-question", "Frage entfernen", "close", "")}</div>
     <label>Fragetext<textarea name="question" rows="2" required maxlength="500">${esc(q.question)}</textarea></label>
-    ${picture(q.image, "Fragebild")}
+    <div class="question-image">${picture(q.image, "Fragebild")}</div>
     ${answer}
+    <div class="answer-image">${picture(q.answerImage, "Antwortbild")}</div>
+    <small>Das Antwortbild erscheint erst bei der Auflösung. Die Lösung oben wird weiterhin für die Wertung benötigt.</small>
   </div>`
 }
 function numberQuestions() {
@@ -323,7 +325,8 @@ export function readGame(form) {
       const answer = card.querySelector('[name="answer"]').value
       const q = {
         question: card.querySelector("textarea").value.trim(),
-        image: readPicture(card),
+        image: readPicture(card.querySelector(".question-image")),
+        answerImage: readPicture(card.querySelector(".answer-image")),
         answer: g.type === "buzzer" ? answer.trim() : Number(answer),
       }
       if (g.type === "quiz")
