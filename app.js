@@ -59,6 +59,7 @@ function setSound(value) {
 }
 $("#sound").onclick = () => setSound(!sound)
 videos.onSoundChange = setSound
+music.onSoundChange = setSound
 $("#full").innerHTML = icon("full")
 $("#full").hidden = !document.fullscreenEnabled
 $("#full").onclick = () =>
@@ -147,7 +148,7 @@ async function refresh(room = state?.code) {
       }
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
       state = snapshot
-      music.update(state)
+      music.update(state, state.stage === "live" && state.start <= Date.now() + offset)
       videos.update(state)
       $("#sound").hidden = !state.host
       // An incoming answer must not replace a button under another player's finger.
@@ -232,6 +233,7 @@ function tick() {
     clearInterval(countdown)
     counter.hidden = true
     $("#question").hidden = false
+    music.update(state, true)
   }
   const score = $("#score")
   if (score) score.hidden = remaining > 0
@@ -275,7 +277,7 @@ function render(changed) {
   document.title = (state.title === "GeeLympiade" ? "" : state.title + " · ") + "GeeLympiade · " + state.code
 }
 function savePlan(plan) {
-  return send("configure", { plan })
+  return send("configure", { plan: upgradePlan(plan) })
 }
 async function copyLink(screen) {
   const link = joinLink(state.code, screen, true)

@@ -87,16 +87,15 @@ dialog.addEventListener("change", async (event) => {
 function mediaField(ref, kind, label, multiple = false) {
   const refs = ref ? [ref] : []
   return `<div class="media-field" data-kind="${kind}" data-refs="${esc(JSON.stringify(refs))}">
-    <label>${label}<input type="file" accept="${kind === "video" ? "video/mp4,video/webm" : "audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/x-wav,audio/webm"}" ${multiple ? "multiple" : ""}></label>
+    <label>${label}<input type="file" accept="video/mp4,video/webm" ${multiple ? "multiple" : ""}></label>
     <span class="media-names">${refs.map((r) => esc(r.name)).join(", ") || "Keine Datei ausgewählt"}</span>
     ${button("clear-media", "Auswahl entfernen", "quiet")}
-    <small>${kind === "video" ? "MP4 mit H.264/AAC oder WebM. Empfehlung: 720p und unter 50 MB; maximal 200 MB je Video. Mehrere Dateien erzeugen je eine Runde mit eigener Wertung. Reihenfolge danach im Spielplan ändern." : "MP3 oder M4A empfohlen, außerdem AAC, OGG und WAV. Empfehlung: unter 10 MB; maximal 30 MB. Musik läuft im Loop."}</small>
+    <small>MP4 mit H.264/AAC oder WebM. Empfehlung: 720p und unter 50 MB; maximal 200 MB je Video. Mehrere Dateien erzeugen je eine Runde mit eigener Wertung. Reihenfolge danach im Spielplan ändern.</small>
     <small>Bleibt nur in diesem Browser auf diesem Gerät. Kein Upload zu Supabase. Originaldateien aufbewahren. Maximal 1 GB lokale Medien.</small>
     <small role="alert"></small>
   </div>`
 }
 function mediaRefs(box) { return JSON.parse(box?.dataset.refs || "[]") }
-function selectedMedia(form, name) { return mediaRefs(form.querySelector(`[data-media="${name}"] .media-field`))[0] ?? "" }
 dialog.addEventListener("change", async (event) => {
   const input = event.target
   const box = input.closest(".media-field")
@@ -256,9 +255,6 @@ export function editGame(plan, index) {
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
       ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos · optional", true)}</div>` : ""}
-      <label>Hintergrundmusik<select name="music">${options({ off: "Keine Musik", custom: "Eigene Audiodatei" }, g.music === "custom" ? "custom" : "off")}</select></label>
-      <div data-media="audio">${mediaField(g.audio, "audio", "Eigene Spielmusik")}</div>
-      <small>Bei Spielen mit Video wird keine Hintergrundmusik abgespielt.</small>
       <div class="pair">
         <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
         ${numberField("size", "Personen je Team", g.size, 1, 20)}
@@ -277,11 +273,6 @@ export function editGame(plan, index) {
         ${button("add-question", icon("plus") + "Frage hinzufügen", "secondary")}`
       }`
     const els = form.elements
-    els.music.onchange = () => {
-      form.querySelector('[data-media="audio"]').hidden = els.music.value !== "custom"
-      form.querySelector("#form-error").textContent = ""
-    }
-    els.music.onchange()
     els.mode.onchange = () => {
       const all = els.mode.value === "all"
       for (const field of [els.size, els.base, els.factor, els.prize]) {
@@ -306,8 +297,8 @@ export function editGame(plan, index) {
 export function readGame(form) {
   const els = form.elements
   const g = {
-    music: els.music.value,
-    audio: els.music.value === "custom" ? selectedMedia(form, "audio") : "",
+    music: "off",
+    audio: "",
     type: els.type.value,
     mode: els.mode.value,
     title: els.title.value.trim(),
@@ -334,8 +325,6 @@ export function readGame(form) {
     })
   }
   const videos = g.type === "manual" ? mediaRefs(form.querySelector('[data-media="video"] .media-field')) : []
-  if (!videos.length && g.music === "custom" && !g.audio)
-    throw new Error("Bitte eine Audiodatei für dieses Spiel auswählen oder Keine Musik wählen.")
   return videos.length ? videos.map((video, i) => ({
     ...g, video, music: "off", audio: "",
     title: videos.length > 1 ? g.title.slice(0, 65) + " · Video " + (i + 1) : g.title,
