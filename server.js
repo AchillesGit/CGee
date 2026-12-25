@@ -8,6 +8,7 @@ import { database } from "./database.js"
 const { rpc, close } = await database(process.env.SHOW_DB || ".spielabend")
 const streams = new Map()
 const mime = {
+  ".mp3": "audio/mpeg",
   ".js": "text/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
@@ -74,7 +75,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (
-      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|soundtracks\.js|media-store\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
+      !/^\/(app\.js|editor\.js|views\.js|games\.js|connection\.js|soundtracks\.js|soundtrack\.js|media-store\.js|online-config\.js|styles\.css|favicon\.svg|assets\/[\w.-]+)$/.test(
         pathname,
       )
     ) {

@@ -71,8 +71,8 @@ export function upgradePlan(plan) {
     games: plan.games.map(({ question, answer, options, ...g }) => ({
       ...scoring,
       ...g,
-      music: g.music === "custom" && g.audio?.kind === "audio" ? "custom" : "off",
-      audio: g.music === "custom" && g.audio?.kind === "audio" ? g.audio : "",
+      music: "off",
+      audio: "",
       ...(question ? { questions: [{ question, answer, options }] } : {}),
     })),
   }

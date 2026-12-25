@@ -1,16 +1,13 @@
-// Audio/video bytes never leave this browser. Plans contain only these small descriptors.
-export const mediaLimits = { audio: 30 * 1024 ** 2, video: 200 * 1024 ** 2, total: 1024 ** 3 }
+// Video bytes never leave this browser. Plans contain only these small descriptors.
+export const mediaLimits = { video: 200 * 1024 ** 2, total: 1024 ** 3 }
 const types = {
-  audio: /^(audio\/(mpeg|mp3|mp4|x-m4a|aac|ogg|wav|x-wav|webm))$/,
   video: /^(video\/(mp4|webm))$/,
 }
 export function validateFile(file, kind) {
   if (file.name?.length > 200) throw new Error("Bitte den Dateinamen auf maximal 200 Zeichen kürzen.")
-  if (!types[kind]?.test(file.type)) throw new Error(kind === "audio"
-    ? "Bitte MP3, M4A, AAC, OGG oder WAV wählen."
-    : "Bitte MP4 (H.264/AAC empfohlen) oder WebM wählen. MOV vorher als MP4 exportieren.")
+  if (!types[kind]?.test(file.type)) throw new Error("Bitte MP4 (H.264/AAC empfohlen) oder WebM wählen. MOV vorher als MP4 exportieren.")
   if (!file.size || file.size > mediaLimits[kind])
-    throw new Error(`Datei zu groß oder leer. Maximal ${Math.round(mediaLimits[kind] / 1024 ** 2)} MB pro ${kind === "audio" ? "Audiodatei" : "Video"}.`)
+    throw new Error(`Datei zu groß oder leer. Maximal ${Math.round(mediaLimits[kind] / 1024 ** 2)} MB pro Video.`)
 }
 function localId() {
   if (crypto.randomUUID) return crypto.randomUUID()

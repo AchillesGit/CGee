@@ -1,11 +1,7 @@
 import { getMedia, saveMedia } from "./media-store.js"
 
-export function soundtrackCue(state) {
-  if (!state?.host || state.game?.video || state.game?.music !== "custom") return null
-  if (!["bet", "lineup", "live", "review"].includes(state.stage)) return null
-  const ref = state.game.audio
-  return ref?.kind === "audio" && ref.id ? { ref, key: `${state.code}:${state.num}:${ref.id}` } : null
-}
+import { Soundtrack } from "./soundtrack.js"
+export { soundtrackCue } from "./soundtrack.js"
 
 class LocalPlayer {
   constructor(container, element) {
@@ -51,7 +47,6 @@ class LocalPlayer {
     this.element.muted = !value
     if (value) {
       this.unlocked = true
-      if (this.element.tagName === "AUDIO") this.play()
     }
   }
   async play() {
@@ -92,7 +87,7 @@ class LocalPlayer {
       if (serial !== this.serial) return
       if (!stored?.blob) {
         this.status.textContent = `„${cue.ref.name}“ fehlt auf diesem Gerät. Originaldatei erneut auswählen. Sie wird nicht hochgeladen.`
-        this.restore.accept = cue.ref.kind === "video" ? "video/mp4,video/webm" : "audio/*"
+        this.restore.accept = "video/mp4,video/webm"
         this.restore.hidden = false
         return
       }
@@ -100,20 +95,41 @@ class LocalPlayer {
       this.element.src = this.url
       this.element.muted = !this.enabled
       this.status.textContent = cue.ref.name
-      if (this.element.tagName === "AUDIO" && this.unlocked) await this.play()
     } catch (e) {
       if (serial === this.serial) this.status.textContent = e.message
     }
   }
 }
-export class SoundtrackPlayer extends LocalPlayer {
+export class SoundtrackPlayer {
   constructor(container) {
-    const element = document.createElement("audio")
-    element.loop = true
-    element.preload = "none"
-    super(container, element)
+    this.container = container
+    this.element = document.createElement("audio")
+    this.status = document.createElement("p")
+    this.status.setAttribute("role", "status")
+    this.retry = document.createElement("button")
+    this.retry.type = "button"
+    this.retry.textContent = "Wiedergabe starten"
+    this.retry.hidden = true
+    this.player = new Soundtrack(this.element, () => {
+      this.onSoundChange?.(false)
+      this.status.textContent = "Musik konnte nicht gestartet werden. Bitte Wiedergabe starten."
+      this.retry.hidden = false
+    })
+    this.retry.onclick = () => this.onSoundChange?.(true)
+    container.replaceChildren(this.element, this.status, this.retry)
+    container.hidden = true
   }
-  update(state) { return this.load(soundtrackCue(state)) }
+  enable(value) {
+    this.player.setEnabled(value)
+    this.retry.hidden = true
+  }
+  update(state, questionVisible = false) {
+    if (state?.host && !this.element.getAttribute("src")) this.element.src = "./assets/intro.mp3"
+    this.player.update(state, questionVisible)
+    this.container.hidden = !this.player.cue
+    if (!this.player.cue) this.retry.hidden = true
+    if (this.retry.hidden) this.status.textContent = "Intro · Schlag den Raab Soundtrack"
+  }
 }
 export class AdminVideoPlayer extends LocalPlayer {
   constructor(container) {
