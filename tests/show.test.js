@@ -330,18 +330,23 @@ const videoRef = { id: "00000000-0000-4000-8000-000000000002", kind: "video", na
 
 test("Local media descriptors stay on host views; files and URLs cannot enter the plan", async () => {
   const { host, read, doAction, ids } = await setup({ ...templates.manual, mode: "all", video: videoRef })
-  const plan = { ...(await read()).plan, soundtracks: { intro: "", game: audioRef } }
+  const plan = (await read()).plan
+  plan.games[0] = { ...plan.games[0], music: "custom", audio: audioRef }
   await doAction("configure", { plan })
-  assert.deepEqual((await read()).soundtracks, plan.soundtracks)
+  assert.equal((await read()).soundtracks, null)
   assert.equal((await read(host, true)).soundtracks, null)
   assert.equal((await read(ids[0])).soundtracks, null)
-  for (const soundtracks of [{ game: "https://youtu.be/cCIK56XIrO4" }, { game: { ...audioRef, blob: "bytes" } }, []]) {
-    await assert.rejects(doAction("configure", { plan: { ...plan, soundtracks } }), /Audiodateien/)
+  await assert.rejects(doAction("configure", { plan: { ...plan, soundtracks: {} } }), /pro Spiel/)
+  for (const audio of ["https://youtu.be/cCIK56XIrO4", { ...audioRef, blob: "bytes" }, ""]) {
+    await assert.rejects(doAction("configure", { plan: { ...plan, games: [{ ...plan.games[0], audio }] } }), /Medien/)
   }
+  await assert.rejects(doAction("configure", { plan: { ...plan, games: [{ ...plan.games[0], music: "default" }] } }), /Medien/)
   await assert.rejects(doAction("configure", { plan: { ...plan, games: [{ ...plan.games[0], video: { ...videoRef, size: 300 * 1024 ** 2 } }] } }), /Medien/)
   await assert.rejects(doAction("configure", { plan }, ids[0]), /Spielleitung/)
   await doAction("next")
   assert.deepEqual((await read()).game.video, videoRef)
+  assert.deepEqual((await read()).game.audio, audioRef)
+  assert.equal((await read(ids[0])).game.audio, undefined)
   assert.equal((await read(ids[0])).game.video, undefined)
   assert.equal((await read(ids[0])).game.hasVideo, true)
 })

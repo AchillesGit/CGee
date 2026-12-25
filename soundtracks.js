@@ -1,12 +1,10 @@
 import { getMedia, saveMedia } from "./media-store.js"
 
 export function soundtrackCue(state) {
-  if (!state?.host || state.game?.video) return null
-  const kind = state.stage === "intro" && state.num === 1 ? "intro" :
-    ["bet", "lineup", "live", "review"].includes(state.stage) ? "game" : null
-  if (!kind || (kind === "game" && state.game?.music === "off")) return null
-  const ref = kind === "game" && state.game?.music === "custom" ? state.game.audio : state.soundtracks?.[kind]
-  return ref?.kind === "audio" && ref.id ? { ref, key: `${state.code}:${state.num}:${kind}:${ref.id}` } : null
+  if (!state?.host || state.game?.video || state.game?.music !== "custom") return null
+  if (!["bet", "lineup", "live", "review"].includes(state.stage)) return null
+  const ref = state.game.audio
+  return ref?.kind === "audio" && ref.id ? { ref, key: `${state.code}:${state.num}:${ref.id}` } : null
 }
 
 class LocalPlayer {

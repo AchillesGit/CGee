@@ -1,4 +1,4 @@
-const scoring = { base: 1, factor: 2, prize: 20, tiered: false }
+const scoring = { base: 1, factor: 2, prize: 20, tiered: false, music: "off", audio: "" }
 export const templates = {
   manual: {
     ...scoring,
@@ -53,9 +53,7 @@ export const defaultPrizes = [30, 15, 5].map((value) => ({
   title: "Sachpreis · ca. " + value + " €",
   image: "",
 }))
-export const defaultSoundtracks = { intro: "", game: "" }
 export const defaultPlan = {
-  soundtracks: defaultSoundtracks,
   title: "GeeLympiade",
   chips: 100,
   image: "",
@@ -65,14 +63,16 @@ export const defaultPlan = {
 
 // Plans saved by the original single-question editor can still be reused.
 export function upgradePlan(plan) {
+  const { soundtracks, ...settings } = plan
   return {
-    ...plan,
+    ...settings,
     title: ["Game Night", "GeeAwards"].includes(plan.title) ? "GeeLympiade" : plan.title,
-    soundtracks: Object.fromEntries(["intro", "game"].map((key) => [key, plan.soundtracks?.[key]?.kind === "audio" ? plan.soundtracks[key] : ""])),
     prizes: plan.prizes ?? defaultPrizes,
     games: plan.games.map(({ question, answer, options, ...g }) => ({
       ...scoring,
       ...g,
+      music: g.music === "custom" && g.audio?.kind === "audio" ? "custom" : "off",
+      audio: g.music === "custom" && g.audio?.kind === "audio" ? g.audio : "",
       ...(question ? { questions: [{ question, answer, options }] } : {}),
     })),
   }

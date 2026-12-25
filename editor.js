@@ -117,6 +117,7 @@ dialog.addEventListener("change", async (event) => {
     }
     box.querySelector(".media-names").textContent = refs.map((r) => `${r.name} (${(r.size / 1024 ** 2).toFixed(1)} MB)`).join(", ")
     feedback.textContent = "Lokal gespeichert. Kein Upload."
+    form.querySelector("#form-error").textContent = ""
   } catch (e) {
     // Keep successfully stored files selectable if a later file fails.
     if (refs.length) {
@@ -138,9 +139,6 @@ export function editShow(plan) {
     field("title", "Showtitel", plan.title, 'required maxlength="60"') +
       picture(plan.image, "Titelbild") +
       numberField("chips", "Startchips pro Person", plan.chips, 1, 99999) +
-      "<h2>Musik am Admin-Gerät</h2><p>Ton oben einmal einschalten. Das Intro begleitet die erste Ankündigung, die Spielmusik läuft während der Spiele im Loop. Stummschalten lässt sie weiterlaufen. Bei Videorunden bleibt die Musik aus.</p>" +
-      `<div data-media="intro">${mediaField(plan.soundtracks?.intro, "audio", "Intro-Datei")}</div>` +
-      `<div data-media="game">${mediaField(plan.soundtracks?.game, "audio", "Standard-Spielmusik")}</div>` +
       `<details><summary>Lokale Medien verwalten</summary><p>Dateien bleiben auf diesem Gerät. Löschen betrifft auch andere Spielpläne, die dieselbe Datei verwenden.</p><div id="stored-media"></div></details>` +
       "<h2>Preise für die Siegerehrung</h2>" +
       (plan.prizes ?? defaultPrizes)
@@ -164,9 +162,7 @@ async function showStoredMedia() {
   } catch (e) { list.textContent = e.message }
 }
 export function readShow(form) {
-  const soundtracks = { intro: selectedMedia(form, "intro"), game: selectedMedia(form, "game") }
   return {
-    soundtracks,
     title: form.elements.title.value.trim(),
     image: readPicture(form),
     chips: Number(form.elements.chips.value),
@@ -260,7 +256,7 @@ export function editGame(plan, index) {
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
       ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos · optional", true)}</div>` : ""}
-      <label>Hintergrundmusik<select name="music">${options({ default: "Standard-Spielmusik", custom: "Eigene Audiodatei", off: "Keine Musik" }, g.music ?? "default")}</select></label>
+      <label>Hintergrundmusik<select name="music">${options({ off: "Keine Musik", custom: "Eigene Audiodatei" }, g.music === "custom" ? "custom" : "off")}</select></label>
       <div data-media="audio">${mediaField(g.audio, "audio", "Eigene Spielmusik")}</div>
       <small>Bei Spielen mit Video wird keine Hintergrundmusik abgespielt.</small>
       <div class="pair">
@@ -281,7 +277,10 @@ export function editGame(plan, index) {
         ${button("add-question", icon("plus") + "Frage hinzufügen", "secondary")}`
       }`
     const els = form.elements
-    els.music.onchange = () => { form.querySelector('[data-media="audio"]').hidden = els.music.value !== "custom" }
+    els.music.onchange = () => {
+      form.querySelector('[data-media="audio"]').hidden = els.music.value !== "custom"
+      form.querySelector("#form-error").textContent = ""
+    }
     els.music.onchange()
     els.mode.onchange = () => {
       const all = els.mode.value === "all"
@@ -335,6 +334,8 @@ export function readGame(form) {
     })
   }
   const videos = g.type === "manual" ? mediaRefs(form.querySelector('[data-media="video"] .media-field')) : []
+  if (!videos.length && g.music === "custom" && !g.audio)
+    throw new Error("Bitte eine Audiodatei für dieses Spiel auswählen oder Keine Musik wählen.")
   return videos.length ? videos.map((video, i) => ({
     ...g, video, music: "off", audio: "",
     title: videos.length > 1 ? g.title.slice(0, 65) + " · Video " + (i + 1) : g.title,

@@ -2084,135 +2084,102 @@ dialog .bar h2 {
   }
 }
 
-/* GeeLympiade: a bright arena with the five crocodile wreaths. */
-@font-face {
-  font-family: Anton;
-  src: url(assets/anton.woff2) format("woff2");
-  font-display: swap;
-}
+/* GeeLympiade: deep green arena and warm metallic gold, matching the event artwork. */
 :root {
-  color-scheme: light;
-  --bg: #f6f8fc;
-  --ink: #122541;
-  --text: #122541;
-  --muted: #52647a;
-  --gold: #145c9e;
-  --edge: #cdd8e6;
-  --line: #dce4ef;
-  --glint: linear-gradient(120deg, #1468ac, #08477e);
-  --foil: linear-gradient(110deg, #113c64, #176fb5);
-  --serif: Anton, Impact, sans-serif;
-  --radius: 16px;
+  color-scheme: dark;
+  --bg: #041a10;
+  --ink: #241a08;
+  --text: #fff5dc;
+  --muted: #becfbe;
+  --gold: #e7c56e;
+  --edge: #c9ab6142;
+  --line: #c9ab6129;
+  --surface: #082418;
+  --glint: linear-gradient(135deg, #f8e5a5, #e1bc60 58%, #b98c35);
+  --foil: linear-gradient(170deg, #ffedb3 6%, #e8c66d 48%, #c39439 93%);
+  --serif: "DM Serif Display", Georgia, serif;
 }
 body::before, body.home::before {
-  background: radial-gradient(ellipse at 50% 0, #e0ecf9, transparent 56%), #f6f8fc;
+  background: radial-gradient(ellipse at 50% 22%, #1b4e31 0, #0b2f1e 40%, #03150e 85%);
 }
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0 0 auto;
-  height: 5px;
-  background: linear-gradient(90deg, #0074bd 0 20%, #edbc19 20% 40%, #8994a1 40% 60%, #00995d 60% 80%, #d52643 80%);
-  z-index: 5;
-  pointer-events: none;
-}
-h1, h2, .brand { letter-spacing: .01em; }
+body::after { content: none; }
 .welcome h1, .banner h1, .final h1, .game.intro h1 {
-  background: none;
-  color: #123f68;
-  filter: none;
+  background: var(--foil);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 14px #0004);
 }
-.welcome h1 { font-size: clamp(3rem, 8.5vw, 6.4rem); text-transform: uppercase; }
-.welcome .kicker { color: #52647a; letter-spacing: .23em; }
-.home main { padding-top: 85px; }
-.welcome .olympic-emblem { width: min(510px, 72vw); margin-bottom: 22px; }
-.olympic-emblem {
-  position: relative;
-  width: 310px;
-  max-width: 100%;
-  aspect-ratio: 1.94;
-  flex: none;
+.welcome h1 { font-size: clamp(3rem, 9.2vw, 7.3rem); text-transform: none; letter-spacing: -.025em; }
+.welcome .kicker {
+  color: var(--gold);
+  font-size: clamp(.85rem, 1.6vw, 1.2rem);
+  text-transform: none;
+  letter-spacing: 0;
+  gap: clamp(12px, 2vw, 24px);
+  font-weight: 750;
 }
-.olympic-emblem .ring {
-  position: absolute;
-  width: 36%;
-  height: auto;
-  top: 0;
-  object-fit: contain;
+.welcome .kicker::before, .welcome .kicker::after {
+  height: 1px;
+  clip-path: none;
+  width: clamp(25px, 9vw, 140px);
+  flex: 1;
 }
-.ring.blue { left: 0; filter: grayscale(1) sepia(1) saturate(6) hue-rotate(165deg) brightness(.77); }
-.ring.silver { left: 32%; filter: grayscale(1) brightness(.96); }
-.ring.red { left: 64%; filter: grayscale(1) sepia(1) saturate(7) hue-rotate(305deg) brightness(.76); }
+.home main { padding-top: 85px; width: min(1110px, 91%); }
+.welcome .olympic-emblem { width: min(620px, 79vw); margin-bottom: 20px; }
+.olympic-emblem { position: relative; width: 310px; max-width: 100%; aspect-ratio: 1.94; flex: none; }
+.olympic-emblem .ring { position: absolute; width: 36%; height: auto; top: 0; object-fit: contain; }
+.ring.blue { left: 0; filter: grayscale(1) sepia(1) saturate(6) hue-rotate(165deg) brightness(.85); }
+.ring.silver { left: 32%; filter: grayscale(1) brightness(1.08); }
+.ring.red { left: 64%; filter: grayscale(1) sepia(1) saturate(7) hue-rotate(305deg) brightness(.83); }
 .ring.yellow { top: 39%; left: 16%; }
-.ring.green { top: 39%; left: 48%; filter: grayscale(1) sepia(1) saturate(5) hue-rotate(97deg) brightness(.77); }
+.ring.green { top: 39%; left: 48%; filter: grayscale(1) sepia(1) saturate(5) hue-rotate(97deg) brightness(.85); }
 .banner .olympic-emblem { width: clamp(200px, 25vw, 310px); }
 .final .olympic-emblem { margin-inline: auto; }
-.brand { color: #123f68; }
-.brand:hover { color: #1468ac; }
-.brand img { filter: grayscale(1) sepia(1) saturate(6) hue-rotate(165deg) brightness(.77); }
+.brand { color: var(--gold); }
+.brand:hover { color: #ffedb3; }
 .panel, dialog, .entry .panel, .edit-card {
-  background: #fff;
+  background: linear-gradient(135deg, #0b2a1ded, #061d14fa);
   border: 1px solid var(--edge);
-  box-shadow: 0 8px 32px #24466a0a;
+  box-shadow: inset 0 1px #ffedb308, 0 14px 40px #0003;
 }
-.entry .panel { border-top: 4px solid #1976b9; }
-.entry .create { border-top-color: #03965e; }
-.entry h2 { font-size: clamp(1.6rem, 2.5vw, 2rem); }
-.create p, .copy p, label { color: var(--muted); }
-button, .button, input, textarea, select {
-  color: var(--text);
-  border-color: #c7d4e4;
-  background: #fff;
-}
-input::placeholder { color: #697a8e; }
-input:focus, textarea:focus, select:focus { outline-color: #1468ac44; }
-option { background: white; color: var(--text); }
-button:hover, .button:hover { color: #0c5087; background-color: #eaf3fc; border-color: #5785b0; }
-.primary { color: #fff; background: var(--glint); border-color: #1468ac; box-shadow: 0 4px 10px #1468ac24; }
-.primary:hover { color: #fff; }
-.secondary { color: #145c9e; border-color: #a4bfd8; background: #f6faff; }
-.tools button, .tools button:hover { color: #145c9e; background: #fff; border-color: #c7d4e4; }
+.entry .panel { border-top: 1px solid #d5b66b91; }
+.create p, .copy p, .game p { color: var(--muted); }
+label { color: #e8eddc; }
+button, .button, input, textarea, select { border-color: #c9ab614b; }
+input, textarea, select { background: #03170fe8; color: var(--text); }
+input::placeholder { color: #93aa96; }
+option { background: #09271a; color: var(--text); }
+:focus-visible { outline-color: #f5d992; }
+.primary { color: var(--ink); background: var(--glint); border-color: #ebcb80; }
+.primary:hover { color: var(--ink); }
+.secondary { color: var(--gold); border-color: #d3ae6380; background: #e1bc6008; }
+.tools button { background: #052116d9; color: var(--gold); border-color: var(--edge); }
+.tools button:hover { background: #163f29; border-color: var(--gold); }
 .status .tag, .status .actions > button:not(.primary), .status a, .tag, .player i, .index {
-  background: #eaf2fa;
-  color: #145c9e;
-  border-color: #c8dbee;
+  background: #c9ab610d; color: var(--gold); border-color: var(--edge);
 }
-.answers .choice { color: #fff; }
-.answers .choice:hover { color: #fff; }
-.answers .choice b { color: #fff; }
-.quiet, .resume { background: transparent; }
-#form-error, .picture small[role="alert"] { color: #ae2135; }
-:focus-visible { outline-color: #1468ac; }
+#form-error, .picture small[role="alert"] { color: #ffb8a4; }
 .music-player {
-  display: grid;
-  gap: 12px;
-  width: min(420px, 91%);
-  margin: 0 auto 32px;
-  padding: 18px;
-  background: #fff;
-  border: 1px solid var(--edge);
-  border-radius: 16px;
+  display: grid; gap: 12px; width: min(420px, 91%); margin: 0 auto 32px;
+  padding: 18px; background: var(--surface); border: 1px solid var(--edge); border-radius: 16px;
 }
-.music-player a { color: #145c9e; text-decoration: underline; font-size: .85rem; }
 .picture > small:not([role]) { font-weight: 400; }
+.podium .place1 div { background: var(--glint); }
+progress, progress::-webkit-progress-bar { background: #04170f; }
+button.wrong { background: #842d3c; color: #fff1e7; }
 @media (max-width: 740px) {
-  .home main { padding-top: 82px; }
-  .welcome .olympic-emblem { width: min(380px, 80vw); margin-bottom: 18px; }
-  .welcome h1 { font-size: clamp(2.7rem, 11vw, 4.5rem); }
+  .home main { padding-top: 80px; }
+  .welcome .olympic-emblem { width: min(430px, 86vw); margin-bottom: 18px; }
+  .welcome h1 { font-size: clamp(2.7rem, 12vw, 4.5rem); }
+  .welcome .kicker { max-width: 100%; font-size: clamp(.76rem, 2.8vw, 1rem); line-height: 1.5; }
+  .welcome .kicker::before, .welcome .kicker::after { min-width: 15px; width: 25px; }
   .banner .olympic-emblem { width: 210px; }
-  .brand { font-size: clamp(1rem, 4vw, 1.6rem); }
+  .brand { font-size: clamp(1.1rem, 4.5vw, 1.75rem); }
   .brand img { width: 30px; height: 30px; }
 }
 @media (forced-colors: active) {
-  .welcome h1, .banner h1, .final h1, .game.intro h1 { color: CanvasText; }
+  .welcome h1, .banner h1, .final h1, .game.intro h1 { color: CanvasText; background: none; filter: none; }
 }
-.game p { color: var(--muted); }
-.invite img { box-shadow: 0 0 0 4px #dceaf7; }
-.podium .place1 div { background: linear-gradient(135deg, #ffe9a4, #e6b23c); }
-.line:has(> svg) .index, .standings .line:first-child .index { color: #fff; }
-progress, progress::-webkit-progress-bar { background: #dce4ef; }
-button.wrong { background: #ae2135; color: #fff; }
-::selection { color: white; background: #1468ac; }
 
 /* Persistent local media surfaces stay outside state-driven redraws. */
 .admin-video {
@@ -2221,7 +2188,7 @@ button.wrong { background: #ae2135; color: #fff; }
   padding: clamp(14px, 2vw, 24px);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--surface);
   display: grid;
   gap: 12px;
 }
@@ -2230,7 +2197,7 @@ button.wrong { background: #ae2135; color: #fff; }
 .media-field { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--edge); border-radius: 12px; }
 .media-field input[type="file"] { white-space: normal; }
 .media-names { overflow-wrap: anywhere; font-size: .9rem; }
-.media-field [role="alert"] { color: #145c9e; }
+.media-field [role="alert"] { color: var(--gold); }
 #stored-media { display: grid; }
 #stored-media .line { align-items: start; }
 #stored-media .line span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
@@ -2238,3 +2205,7 @@ button.wrong { background: #ae2135; color: #fff; }
 .answer-picture { display: grid; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 12px; }
 .answer-picture figcaption { color: var(--gold); font-weight: 750; }
 .answer-picture .cover { max-width: 100%; max-height: min(60svh, 520px); margin-inline: auto; }
+.media-field input::file-selector-button {
+  color: var(--ink); background: var(--glint); border: 0; border-radius: 6px;
+  padding: 7px 12px; margin-right: 10px; font: inherit; font-weight: 700; cursor: pointer;
+}

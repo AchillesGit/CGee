@@ -78,7 +78,7 @@ function landing() {
     <section class="welcome">
       ${emblem}
       <h1>GeeLympiade</h1>
-      <p class="kicker">Die Spiele sind eröffnet</p>
+      <p class="kicker">Die Minispiel-Olympiade der Crocodile Gees</p>
     </section>
     <div class="entry">
       <form class="panel" id="join">
@@ -373,7 +373,9 @@ document.addEventListener("submit", (event) => {
       try { return savePlan({ ...plan, ...readShow(form) }) }
       catch (error) { $("#form-error").textContent = error.message; return }
     case "game-form": {
-      const rounds = readGame(form)
+      let rounds
+      try { rounds = readGame(form) }
+      catch (error) { $("#form-error").textContent = error.message; return }
       if (plan.games.length + rounds.length - (Number(data.index) < plan.games.length ? 1 : 0) > 80) {
         $("#form-error").textContent = "Maximal 80 Runden. Bitte weniger Videos auswählen."
         return
