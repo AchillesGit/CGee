@@ -6,20 +6,20 @@ import { upgradePlan } from "../games.js"
 const ref = { id: "local-audio", kind: "audio", name: "party.mp3", size: 100 }
 const state = { host: true, code: "AABBCCDD", num: 1, questionNo: 1, game: { music: "custom", audio: ref } }
 
-test("Fixed music is limited to admin intros and revealed questions", () => {
+test("Fixed tracks are admin-only and game cues survive question changes and videos", () => {
   const intro = { ...state, stage: "intro" }
   const question = { ...state, stage: "live", start: 100, game: { type: "quiz" } }
   assert.ok(soundtrackCue(intro))
   assert.notEqual(soundtrackCue(intro), soundtrackCue({ ...intro, num: 2 }))
-  assert.equal(soundtrackCue(question), null)
-  const cue = soundtrackCue(question, true)
+  const cue = soundtrackCue(question)
   assert.ok(cue)
-  assert.notEqual(soundtrackCue({ ...question, questionNo: 2 }, true), cue)
-  for (const stage of ["bet", "lineup", "review", "lobby", "result", "standings", "final"])
-    assert.equal(soundtrackCue({ ...state, stage }, true), null)
+  assert.equal(soundtrackCue({ ...question, questionNo: 2 }, true), cue)
+  for (const stage of ["bet", "lineup", "review"])
+    assert.equal(soundtrackCue({ ...state, stage }), cue)
+  for (const stage of ["lobby", "result", "standings", "final"])
+    assert.equal(soundtrackCue({ ...state, stage }), null)
   assert.equal(soundtrackCue({ ...question, host: false }, true), null)
-  assert.equal(soundtrackCue({ ...question, game: { type: "manual", video: { id: "clip" } } }, true), null)
-  assert.equal(soundtrackCue({ ...question, game: { ...question.game, music: "custom", audio: ref } }, true), cue)
+  assert.equal(soundtrackCue({ ...question, game: { type: "manual", video: { id: "clip" } } }), cue)
 })
 
 test("File imports enforce media type and local size limits", () => {
@@ -83,6 +83,8 @@ test("Fixed player loads only for the host and offers retry after blocked playba
     player.update({ ...state, stage: "intro" })
     assert.equal(player.element.calls, 2)
     player.update({ ...state, stage: "live", game: { type: "manual", video: { id: "clip" } } }, true)
-    assert.equal(container.hidden, true)
+    assert.equal(container.hidden, false)
+    assert.equal(player.element.src, "./assets/concentration.mp3")
+    assert.equal(player.element.loop, true)
   } finally { globalThis.document = previous }
 })

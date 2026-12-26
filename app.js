@@ -13,6 +13,7 @@ import {
   activePlayers,
   controls,
   content,
+  manualChoices,
 } from "./views.js"
 import { rpc, watch } from "./connection.js"
 import { defaultPlan, upgradePlan } from "./games.js"
@@ -20,6 +21,11 @@ import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
 import { SoundtrackPlayer, AdminVideoPlayer } from "./soundtracks.js"
 const music = new SoundtrackPlayer(document.querySelector("#music"))
 const videos = new AdminVideoPlayer(document.querySelector("#video-stage"))
+for (const event of ["playing", "pause", "ended", "emptied", "volumechange"]) {
+  videos.element.addEventListener(event, () => music.setDucked(
+    !videos.element.paused && !videos.element.ended && !videos.element.muted && videos.element.volume > 0,
+  ))
+}
 let mediaCache
 const $ = (s) => document.querySelector(s)
 const main = $("main"),
@@ -197,6 +203,7 @@ async function send(action, details = {}) {
           num: state.num,
           questionNo: state.questionNo,
           attempt: state.attempt,
+          revision: details.revision ?? state.revision,
         }
       : details
     const code = await rpc({ room, action, data })
@@ -343,6 +350,12 @@ main.addEventListener("click", (event) => {
           numberField("chips", "Chips", player.chips, 0, 99999) +
           numberField("points", "Punkte", player.points, 0, 999999999),
       )
+    case "correctResult":
+      return modal(
+        "Gewinner ändern",
+        "correct-result",
+        `<input type="hidden" name="revision" value="${state.revision}"><p>Fallback für dieses Spiel. Die bisherige Wertung ist vorausgewählt. Speichern berechnet Punkte und Chips neu.</p>` + manualChoices(state, true),
+      )
     case "buzz":
       return send("buzz", { id })
     case "answer":
@@ -354,7 +367,7 @@ main.addEventListener("click", (event) => {
       if (!confirm("Spiel ohne Wertung überspringen?")) return
       break
     case "restart":
-      if (!confirm("Dieses Spiel neu starten? Alle Gebote und Antworten dieses Spiels verfallen.")) return
+      if (!confirm("Dieses Spiel von vorne starten? Alle Gebote und Antworten dieses Spiels verfallen. Bereits verbuchte Punkte und verbrauchte Chips dieses Spiels werden zurückgesetzt.")) return
       break
     case "finish":
       if (state.num < state.count && !confirm("Show jetzt beenden und die Sieger küren?")) return
@@ -403,6 +416,8 @@ document.addEventListener("submit", (event) => {
       )
         return
       return send("score", { ...data, winners: fd.getAll("winner"), places: data })
+    case "correct-result":
+      return send("correctResult", { ...data, winners: fd.getAll("winner"), places: data })
     case "adjust":
       return send("adjust", data)
     case "add":

@@ -124,12 +124,14 @@ export class SoundtrackPlayer {
     this.retry.hidden = true
   }
   update(state, questionVisible = false) {
-    if (state?.host && !this.element.getAttribute("src")) this.element.src = "./assets/intro.mp3"
     this.player.update(state, questionVisible)
     this.container.hidden = !this.player.cue
     if (!this.player.cue) this.retry.hidden = true
-    if (this.retry.hidden) this.status.textContent = "Intro · Schlag den Raab Soundtrack"
+    if (this.retry.hidden) this.status.textContent = state?.stage === "intro"
+      ? "Spielvorstellung · Schlag den Raab Soundtrack"
+      : "Spielmusik · Konzentrationsspiele"
   }
+  setDucked(value) { this.player.setDucked(value) }
 }
 export class AdminVideoPlayer extends LocalPlayer {
   constructor(container) {

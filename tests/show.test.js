@@ -29,8 +29,8 @@ async function setup(game, names = ["Lea", "Tom", "Kai"]) {
     return state
   }
   async function doAction(action, detail = {}, actor = host) {
-    const { num, stage, questionNo, attempt } = await read()
-    return db.rpc(actor, { room, action, data: { num, stage, questionNo, attempt, ...detail } })
+    const { num, stage, questionNo, attempt, revision } = await read()
+    return db.rpc(actor, { room, action, data: { num, stage, questionNo, attempt, revision, ...detail } })
   }
   for (const [i, name] of names.entries()) await doAction("join", { name }, ids[i])
   async function bid(values) {
@@ -480,4 +480,85 @@ test("Answer image validation accepts normal links and rejects malformed or over
   for (const image of ["", "https://example.com/solution.jpg", "./assets/show.webp", "data:image/jpeg;base64,YQ=="]) await configure(image)
   for (const image of [null, 42, {}, "javascript:alert(1)", "data:image/jpeg;base64," + "A".repeat(180000)])
     await assert.rejects(configure(image), /Antwortbild/)
+})
+
+test("Admin winner corrections and completed-game replays work for every game type and mode", async () => {
+  const rooms = []
+  for (const type of ["manual", "quiz", "estimate", "buzzer"]) {
+    for (const mode of ["all", "teams"]) {
+      const room = await setup({ ...templates[type], mode, size: 1, tiered: true })
+      if (mode === "all") {
+        await room.doAction("next")
+        await room.doAction("play")
+      } else await room.playTeams([20, 10, 5])
+      rooms.push(room)
+    }
+  }
+  await waitForStart(...rooms)
+  for (const room of rooms) {
+    const { read, doAction, ids } = room
+    const live = await read()
+    const all = live.game.mode === "all"
+    if (!all && live.game.type === "estimate") {
+      await doAction("answer", { value: 40075 }, ids[0])
+      await doAction("answer", { value: 40075 }, ids[1])
+    }
+    await doAction("score", { winner: "A", places: { [live.players[0].id]: "1" } })
+    const original = await read()
+    if (!all && live.game.type === "estimate") {
+      assert.equal(original.players.filter((p) => p.won).length, 2)
+      await doAction("correctResult", { winner: "tie" })
+      const unchanged = await read()
+      const balances = (s) => s.players.map((p) => [p.id, p.points, p.chips]).sort()
+      assert.deepEqual(balances(unchanged), balances(original))
+    }
+    const target = original.players.find((p) => all ? p.name === "Kai" : p.side === "B")
+    const correction = { winner: "B", places: { [target.id]: "1" } }
+    await assert.rejects(doAction("correctResult", correction, ids[0]), /Spielleitung/)
+    await assert.rejects(doAction("restart", {}, ids[0]), /Spielleitung/)
+    await assert.rejects(doAction("correctResult", { ...correction, revision: original.revision - 1 }), /geändert/)
+    await doAction("correctResult", correction)
+    const corrected = await read()
+    assert.equal(corrected.stage, "result")
+    assert.equal(corrected.players.find((p) => p.id === target.id).place, 1)
+    assert.equal(corrected.players.find((p) => p.id === target.id).points, all ? 20 : 21)
+    const balances = (s) => s.players.map((p) => [p.id, p.points, p.chips]).sort()
+    await doAction("correctResult", correction)
+    assert.deepEqual(balances(await read()), balances(corrected))
+    // Replaying is supported both on the result page and on the subsequent standings.
+    if (all) await doAction("standings")
+    await doAction("restart")
+    const replay = await read()
+    assert.equal(replay.stage, "intro")
+    assert.equal(replay.num, 1)
+    assert.equal(replay.questionNo, 1)
+    assert.equal(replay.buzzerId, null)
+    assert.equal(replay.start, null)
+    assert.ok(replay.players.every((p) => p.points === 0 && p.chips === 100 && !p.side && !p.answered && !p.submitted && !p.gained && !p.hits))
+    await assert.rejects(doAction("correctResult", correction))
+    await assert.rejects(doAction("restart"))
+  }
+})
+
+test("Corrections and replay preserve previous games, actual chip refunds and no-winner results", async () => {
+  const { read, doAction, playTeams, ids } = await setup([templates.manual, templates.manual])
+  await playTeams([100, 99])
+  await doAction("score", { winner: "A" })
+  await doAction("standings")
+  const before = await read()
+  await doAction("next")
+  await doAction("bet")
+  await doAction("bid", { value: 1 }, ids[0])
+  await doAction("bid", { value: 1 }, ids[1])
+  await doAction("close")
+  const sides = Object.fromEntries((await read()).players.map((p) => [p.id, p.side]))
+  await doAction("play", { sides })
+  await doAction("score", { winner: "A" })
+  await doAction("correctResult", { winner: "B" })
+  await doAction("correctResult", { winner: "" })
+  assert.ok((await read()).players.every((p) => !p.won && !p.gained))
+  await doAction("restart")
+  assert.equal((await read()).num, 2)
+  const balances = (s) => s.players.map((p) => [p.id, p.points, p.chips]).sort()
+  assert.deepEqual(balances(await read()), balances(before))
 })

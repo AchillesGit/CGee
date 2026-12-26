@@ -283,9 +283,10 @@ function question(s, me) {
   </div>`
   )
 }
-function manualChoices(s) {
+function manualChoices(s, correction = false) {
   const g = s.game,
     active = activePlayers(s)
+  const tiedTeams = g.mode !== "all" && new Set(active.filter((p) => p.place === 1).map((p) => p.side)).size > 1
   const choices =
     g.mode === "all"
       ? active.map((p) => [p.id, esc(p.name)])
@@ -300,14 +301,17 @@ function manualChoices(s) {
         ])
   return list(
     choices.map(([key, name]) => {
+      const place = active.find((p) => g.mode === "all" ? p.id === key : p.side === key)?.place
       if (!s.host) return `<strong>${name}</strong>`
       if (g.mode === "all" && g.tiered)
         return `<label class="bar placing">${name}
       <select name="${key}"><option value="">Kein Gewinn</option>
-      <option value="1">1. Platz · 100 %</option><option value="2">2. Platz · 50 %</option><option value="3">3. Platz · 25 %</option></select></label>`
-      return `<label class="select"><input type="${g.mode === "all" ? "checkbox" : "radio"}" name="winner" value="${key}">${name}</label>`
+      ${[1, 2, 3].map((n) => `<option value="${n}" ${correction && place === n ? "selected" : ""}>${n}. Platz · ${[100, 50, 25][n - 1]} %</option>`).join("")}</select></label>`
+      return `<label class="select"><input type="${g.mode === "all" ? "checkbox" : "radio"}" name="winner" value="${key}" ${correction && place === 1 && !tiedTeams ? "checked" : ""}>${name}</label>`
     }),
-  )
+  ) + (correction && g.mode !== "all" ? `
+    <label class="select"><input type="radio" name="winner" value="tie" ${tiedTeams ? "checked" : ""}>Unentschieden · beide Teams gewinnen</label>
+    <label class="select"><input type="radio" name="winner" value="" ${active.some((p) => p.place === 1) ? "" : "checked"}>Niemand hat gewonnen</label>` : "")
 }
 function scoringControls(s) {
   const g = s.game,
@@ -391,7 +395,7 @@ function result(s) {
           ${position(p) === 1 ? icon("host") : ""}${review ? "" : `<strong class="${p.gained ? "gold" : ""}">+${num(p.gained)} Pkt.</strong>`}`
       }),
     )}
-    ${s.host ? `<div class="actions">${!digital ? button("undo", "Ergebnis ändern") : ""}${review ? primary("nextQuestion", "Nächste Frage") : primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
+    ${s.host ? `<div class="actions">${!review ? button("correctResult", "Gewinner ändern") : ""}${review ? primary("nextQuestion", "Nächste Frage") : primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
 }
 function standings(s) {
   const final = s.stage === "final"
@@ -421,6 +425,7 @@ function standings(s) {
         }),
       )}
       ${s.host && !final ? `<div class="actions">${s.num < s.count ? button("finish", "Früher beenden") + primary("next", "Nächstes Spiel") : primary("finish", "Siegerehrung")}</div>` : ""}
+      ${s.host && !final ? `<div class="actions">${button("correctResult", "Gewinner ändern")}${button("restart", "Spiel neu starten", "quiet")}</div>` : ""}
       ${final && !tv ? '<a class="button" href="./">Zur Startseite</a>' : ""}
     </section>`
 }
@@ -444,13 +449,14 @@ function content(s) {
   return (
     gameHead(s) +
     body[s.stage](s, me) +
-    (s.host && ["bet", "lineup", "live", "review"].includes(s.stage)
+    (s.host && ["bet", "lineup", "live", "review", "result"].includes(s.stage)
       ? button("restart", "Spiel neu starten", "quiet")
       : "")
   )
 }
 
 export {
+  manualChoices,
   esc,
   joinLink,
   icon,

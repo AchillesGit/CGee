@@ -1,9 +1,9 @@
-export function soundtrackCue(state, questionVisible = false) {
+export function soundtrackCue(state) {
   if (!state?.host) return null
   return state.stage === "intro"
     ? `${state.code}:${state.num}:intro`
-    : state.stage === "live" && state.game?.type !== "manual" && !state.game?.video && questionVisible
-      ? `${state.code}:${state.num}:question:${state.questionNo}:${state.start}`
+    : ["bet", "lineup", "live", "review"].includes(state.stage)
+      ? `${state.code}:${state.num}:game`
       : null
 }
 
@@ -19,6 +19,7 @@ export class Soundtrack {
     this.request = 0
     audio.loop = false
     audio.preload = "none"
+    audio.volume = 0.35
   }
 
   setEnabled(enabled) {
@@ -35,8 +36,17 @@ export class Soundtrack {
       this.cue = cue
       this.started = false
       this.playing = false
+      if (cue) {
+        const intro = state.stage === "intro"
+        this.audio.src = intro ? "./assets/intro.mp3" : "./assets/concentration.mp3"
+        this.audio.loop = !intro
+      }
     }
     this.sync()
+  }
+
+  setDucked(ducked) {
+    this.audio.volume = ducked ? 0.05 : 0.35
   }
 
   sync() {
