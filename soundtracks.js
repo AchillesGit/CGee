@@ -38,7 +38,7 @@ class LocalPlayer {
     })
     this.element.onerror = () => {
       if (!this.url) return
-      this.status.textContent = "Datei kann im Browser nicht abgespielt werden. Bitte vor der Show testen; Videos als MP4 mit H.264/AAC exportieren."
+      this.status.textContent = "Video kann nicht abgespielt werden. Bitte eine andere MP4- oder WebM-Datei auswählen."
     }
     container.replaceChildren(this.element, this.status, this.retry, this.restore)
   }
@@ -86,7 +86,7 @@ class LocalPlayer {
       const stored = await getMedia(cue.ref.id)
       if (serial !== this.serial) return
       if (!stored?.blob) {
-        this.status.textContent = `„${cue.ref.name}“ fehlt auf diesem Gerät. Originaldatei erneut auswählen. Sie wird nicht hochgeladen.`
+        this.status.textContent = `„${cue.ref.name}“ fehlt auf diesem Gerät. Bitte erneut auswählen.`
         this.restore.accept = "video/mp4,video/webm"
         this.restore.hidden = false
         return
@@ -104,32 +104,18 @@ export class SoundtrackPlayer {
   constructor(container) {
     this.container = container
     this.element = document.createElement("audio")
-    this.status = document.createElement("p")
-    this.status.setAttribute("role", "status")
-    this.retry = document.createElement("button")
-    this.retry.type = "button"
-    this.retry.textContent = "Wiedergabe starten"
-    this.retry.hidden = true
     this.player = new Soundtrack(this.element, () => {
       this.onSoundChange?.(false)
-      this.status.textContent = "Musik konnte nicht gestartet werden. Bitte Wiedergabe starten."
-      this.retry.hidden = false
+      this.onError?.()
     })
-    this.retry.onclick = () => this.onSoundChange?.(true)
-    container.replaceChildren(this.element, this.status, this.retry)
+    container.replaceChildren(this.element)
     container.hidden = true
   }
   enable(value) {
     this.player.setEnabled(value)
-    this.retry.hidden = true
   }
   update(state, questionVisible = false) {
     this.player.update(state, questionVisible)
-    this.container.hidden = !this.player.cue
-    if (!this.player.cue) this.retry.hidden = true
-    if (this.retry.hidden) this.status.textContent = state?.stage === "intro"
-      ? "Spielvorstellung · Schlag den Raab Soundtrack"
-      : "Spielmusik · Konzentrationsspiele"
   }
   setDucked(value) { this.player.setDucked(value) }
 }
@@ -140,7 +126,7 @@ export class AdminVideoPlayer extends LocalPlayer {
     element.playsInline = true
     element.preload = "metadata"
     super(container, element)
-    element.onended = () => { this.status.textContent = "Video beendet. Gewinner unten auswählen und auswerten. Danach startet die Spielleitung die nächste Runde." }
+    element.onended = () => { this.status.textContent = "Video beendet. Gewinner auswählen." }
   }
   update(state) {
     const ref = state?.host && state.stage === "live" && state.game?.video

@@ -66,6 +66,7 @@ function setSound(value) {
 $("#sound").onclick = () => setSound(!sound)
 videos.onSoundChange = setSound
 music.onSoundChange = setSound
+music.onError = () => message("Ton konnte nicht starten. Bitte oben erneut einschalten.", true)
 $("#full").innerHTML = icon("full")
 $("#full").hidden = !document.fullscreenEnabled
 $("#full").onclick = () =>

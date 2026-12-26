@@ -58,7 +58,7 @@ const cover = (image, alt = "") =>
 function banner(title, subtitle, eyebrow, image) {
   return `<section class="banner">
     ${cover(image) || emblem}
-    <div class="copy">${kicker(eyebrow)}<h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div>
+    <div class="copy">${kicker(eyebrow)}<h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
   </section>`
 }
 function qrImage(code) {
@@ -81,9 +81,7 @@ function lobby(s, me) {
   return (
     banner(
       s.title,
-      me
-        ? "Du bist dabei. Die Spielleitung startet die Show."
-        : "Alle bereit? Scannt den QR-Code und spielt mit.",
+      "",
       "Lobby · " + s.count + " Spiele",
       s.image,
     ) +
@@ -137,9 +135,8 @@ function controls(s) {
   return `<div class="bar status"><div class="actions ${me ? "self" : ""}">${tag(stageNames[s.stage])}<b>${s.host ? "Spielleitung" : tv ? "TV" : nameOf(me)}</b>
     ${me ? wallet(me) + "<b>" + num(me.points) + " Pkt.</b>" : ""}</div>
     ${
-      s.host
-        ? `<div class="actions">${s.stage === "lobby" ? primary("next", "Show starten", s.players.length ? "" : "disabled") : ""}
-      <small>Admin-Bildschirm per HDMI teilen</small></div>`
+      s.host && s.stage === "lobby"
+        ? `<div class="actions">${primary("next", "Show starten", s.players.length ? "" : "disabled")}</div>`
         : ""
     }
     ${tv ? "<b>Raum " + s.code + "</b>" : ""}</div>`
@@ -331,7 +328,7 @@ function scoringControls(s) {
 function live(s, me) {
   const manual = s.game.type === "manual"
   return `<section class="panel">
-    ${manual ? `<h2>${s.host ? "Wer hat gewonnen?" : "Jetzt spielen"}</h2>${s.game.hasVideo ? "<p>Video gemeinsam am großen Bildschirm ansehen. Danach wählt die Spielleitung die Gewinner. Nicht ausgewählte Personen erhalten keinen Gewinn.</p>" : ""}` : question(s, me)}
+    ${manual ? `<h2>${s.host ? "Wer hat gewonnen?" : "Jetzt spielen"}</h2>` : question(s, me)}
     ${
       manual || s.host
         ? `<form id="score" ${manual ? "" : "hidden"}>

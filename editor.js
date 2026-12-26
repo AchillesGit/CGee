@@ -90,8 +90,8 @@ function mediaField(ref, kind, label, multiple = false) {
     <label>${label}<input type="file" accept="video/mp4,video/webm" ${multiple ? "multiple" : ""}></label>
     <span class="media-names">${refs.map((r) => esc(r.name)).join(", ") || "Keine Datei ausgewählt"}</span>
     ${button("clear-media", "Auswahl entfernen", "quiet")}
-    <small>MP4 mit H.264/AAC oder WebM. Empfehlung: 720p und unter 50 MB; maximal 200 MB je Video. Mehrere Dateien erzeugen je eine Runde mit eigener Wertung. Reihenfolge danach im Spielplan ändern.</small>
-    <small>Bleibt nur in diesem Browser auf diesem Gerät. Kein Upload zu Supabase. Originaldateien aufbewahren. Maximal 1 GB lokale Medien.</small>
+    <small>MP4 oder WebM, bis 200 MB pro Video. Jede Datei wird ein eigenes Spiel.</small>
+    <small>Videos sind nur auf diesem Gerät und in diesem Browser verfügbar.</small>
     <small role="alert"></small>
   </div>`
 }
@@ -254,7 +254,7 @@ export function editGame(plan, index) {
       ${field("title", "Spielname", g.title, 'required maxlength="80"')}
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
-      ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos · optional", true)}</div>` : ""}
+      ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos (optional)", true)}</div>` : ""}
       <div class="pair">
         <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
         ${numberField("size", "Personen je Team", g.size, 1, 20)}

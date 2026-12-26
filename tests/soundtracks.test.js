@@ -43,7 +43,7 @@ test("Reused plans discard all custom audio while preserving videos and question
 })
 
 
-test("Fixed player loads only for the host and offers retry after blocked playback", async () => {
+test("Music stays invisible and the sound toggle can retry blocked playback", async () => {
   const previous = globalThis.document
   let rejectPlayback = false
   globalThis.document = {
@@ -61,6 +61,8 @@ test("Fixed player loads only for the host and offers retry after blocked playba
     const container = { replaceChildren(...children) { this.children = children } }
     const player = new SoundtrackPlayer(container)
     player.onSoundChange = (enabled) => player.enable(enabled)
+    let failures = 0
+    player.onError = () => failures++
     player.update({ ...state, host: false, stage: "intro" })
     assert.equal(player.element.src, undefined)
     assert.equal(container.hidden, true)
@@ -73,17 +75,19 @@ test("Fixed player loads only for the host and offers retry after blocked playba
     player.enable(true)
     await Promise.resolve()
     assert.equal(player.player.enabled, false)
-    assert.equal(player.retry.hidden, false)
+    assert.equal(container.hidden, true)
+    assert.equal(failures, 1)
     rejectPlayback = false
-    player.retry.onclick()
+    player.enable(true)
     await Promise.resolve()
     assert.equal(player.player.enabled, true)
-    assert.equal(player.retry.hidden, true)
+    assert.equal(container.hidden, true)
+    assert.deepEqual(container.children.map((element) => element.tagName), ["AUDIO"])
     assert.equal(player.element.calls, 2)
     player.update({ ...state, stage: "intro" })
     assert.equal(player.element.calls, 2)
     player.update({ ...state, stage: "live", game: { type: "manual", video: { id: "clip" } } }, true)
-    assert.equal(container.hidden, false)
+    assert.equal(container.hidden, true)
     assert.equal(player.element.src, "./assets/concentration.mp3")
     assert.equal(player.element.loop, true)
   } finally { globalThis.document = previous }
