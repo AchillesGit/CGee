@@ -17,7 +17,7 @@ async function setup(game, names = ["Lea", "Tom", "Kai"]) {
   const room = await db.rpc(host, {
     room: "",
     action: "create",
-    data: { ...defaultPlan, games: [game].flat() },
+    data: { ...defaultPlan, playerCount: null, minBid: 0, maxBid: 99999, freeChip: true, games: [game].flat() },
   })
   const read = async (id = host, tv = false, known_revision = null) => {
     const state = await db.rpc(id, { room, tv, known_revision })

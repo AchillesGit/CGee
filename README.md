@@ -2,6 +2,24 @@
 
 Eine Gameshow für einen gemeinsamen Bildschirm, die Spielleitung und die Handys der Mitspieler. Alle öffnen dieselbe Seite. Die Spielleitung erstellt den Raum im Browser des Vorführ-Laptops und teilt diesen Bildschirm per HDMI. Die Mitspieler scannen den QR-Code oder geben auf der Startseite ihren Spielcode und Namen ein.
 
+## Standard-Spielplan des Auftraggebers
+
+Neue Räume verwenden die elf gelieferten Spiele in dieser Reihenfolge: Schätzen, Die einsame Ratte, Wer würde eher?, Chop-Duell, Eierlauf, Wavelength, Blamieren oder Kassieren, Erkenne den Song, Erkenne das Objekt, Nicht lachen und Beer Pong als Finale. Ein bereits gespeicherter Browser-Spielplan bleibt auf Nachfrage wiederverwendbar. **Abbrechen** bei dieser Nachfrage lädt den neuen Standardplan. Bestehende Räume werden nicht nachträglich umgestellt.
+
+Alle starten mit 100 Chips. Bei den ersten zwei Spielen gibt es keine Gebote, danach sind 1 bis 30 Chips bis zur Höhe des Guthabens möglich. Bei 0 Chips gibt es im Standardplan keinen Freichip. Nur die tatsächlich ausgewählten Spieler zahlen ihren Einsatz. Das Gebot entscheidet über den Startplatz; die Siegpunkte sind feste Gewinne. Die Doppelwertung für die letzten zwei Spiele ist in 20 bzw. 24 Punkten pro Gewinner bereits enthalten.
+
+- **Schätzen:** zehn Fragen, pro Frage 7 bis 1 Punkte nach Abstand, bei gleichem Abstand gleicher Rang. Sobald alle abgegeben haben, erfolgt die Auflösung automatisch; die Spielleitung kann fehlende Antworten übergehen. Nach der Summe erhalten Platz 1/2/3 genau 10/6/3 Siegpunkte. Gleichstände auf dem Podium führen zu einer Stechfrage nur für die Punktgleichen (Fernsehturm, dann West-Berlin-Grenze). Bleibt danach ein Gleichstand, legt die Spielleitung die endgültigen Plätze fest. Bei der Zeitfrage sind `10:24` oder `10,4` Minuten möglich; intern wird in Sekunden verglichen. Die Kleinanzeigen-Screenshots zeigt die Spielleitung separat.
+- **Die einsame Ratte:** analog spielen und keinen, einen oder zwei Gewinner eintragen. Ein Gewinner erhält 12 Punkte; zwei Gewinner je 6. Ein Ergebnis lässt sich vor dem Zwischenstand zurücknehmen.
+- **Wer würde eher?:** vier Einzelspieler nach Höchstgebot; ausschließlich die drei übrigen Spieler bilden die Jury. Die Spielleitung stimmt nicht ab. Spieler und Jury verwenden denselben Raum. Die Auswahl ist laut letzter Fassung fest: Gert, David, Robert, Rouven, Leon, Jonas, Luis, Mari, Luca; sie lässt sich im Spieleditor ändern. Pro Frage zählen die passenden Jury-Stimmen (0 bis 3). Nach allen sieben Stimmen wird automatisch aufgedeckt; die Spielleitung kann das Aufdecken erzwingen. Acht Fragen, 12 Siegpunkte. Ersatzfragen werden analog nur mit den Punktgleichen gespielt, deren Treffer können eingetragen werden; anschließend wird der Sieger manuell bestätigt.
+- **Buzzer-Spiele:** zuerst 7 Treffer beim Quiz bzw. 8 bei den Songs. Nach einer falschen Antwort ist der Gegner direkt zum einmaligen Klauen dran, beide Buzzer sind dabei gesperrt. Die Spielleitung zählt laut, bewertet, überspringt und startet mit **Weiter** die nächste Frage. Keine Antwort-Timer. Nach 15 Songs entscheidet bei Gleichstand der nächste Backup-Song; verbleibende Gleichstände werden manuell entschieden. Fragen, Antworten und Songtitel sieht während des Spiels ausschließlich die Spielleitung. Musik wird extern abgespielt.
+- **Erkenne das Objekt:** erst fünf Gegenstände für A, dann dieselben fünf für B. Die Spielleitung bewertet jeden Gegenstand mit Richtig/Falsch; nach zehn Wertungen wird automatisch verglichen. Bei Gleichstand wird der Sieger des analogen Stechens gewählt. Kein Timer.
+- **Nicht lachen:** getrennte Lacherzähler und Rückgängig je Team. **Spiel auswerten** bestätigt das Ende der Clipfolge und ermittelt das Team mit weniger Lachern. Bei Gleichstand wird das analoge Stechen manuell entschieden.
+- **Vor-Ort-Spiele:** die Startplätze werden nach Geboten vergeben, beim Eierlauf vier einzelne Spieler. Reguläre Teams werden abwechselnd auf A und B verteilt. Wavelength läuft separat über Skalenduell. Im Beer-Pong-Finale stellt die Spielleitung die Teams manuell zusammen; die Aufstellung zeigt dazu die Gesamtpunkte aller Spieler.
+
+Spieler treten mit frei gewählten Namen über ihr Handy bei. Luca und Mariusz sind im Standardplan als Spielleitung reserviert und werden nicht als Spieler aufgenommen. Ein optionaler Zugang als zweite Spielleitung ist ein Zuschauerzugang und wird nicht in die sieben Spieler aufgenommen; bei Spiel 3 hat auch dieser Zugang keine Stimme.
+
+Der **Punktestand** ist jederzeit abrufbar. Nach jedem Spiel erscheint zusätzlich zum Spielergebnis automatisch die Gesamtwertung mit Punkten, Chips und dem letzten Gewinn. Über **Punktestand → Korrigieren** kann die Spielleitung während der Show Punkte und Chips ändern. Namen können außerhalb einer laufenden Jury-Abstimmung korrigiert werden. **Spielplan bearbeiten** erlaubt vor dem nächsten Spiel und im Zwischenstand Änderungen an kommenden Spielen, Reihenfolge, Gewinnen, Fragen und Gebotsgrenzen. Bereits gespielte Spiele bleiben für die Abrechnung erhalten; Änderungen der Startchips gelten nach Showbeginn nicht rückwirkend.
+
 ## Im eigenen WLAN starten
 
 Auf einem Laptop mit Node.js ab Version 22 im Projektordner ausführen.
@@ -25,8 +43,9 @@ Der Server läuft über HTTP im vertrauten lokalen Netz. Er benötigt nach der I
 6. Danach [die Migration für Antwortbilder](supabase/migrations/20261224213708_answer_images.sql) ausführen. Sie gibt Antwortbilder erst bei der Auflösung frei.
 7. Danach [die Migration für Musik pro Spiel](supabase/migrations/20261225140120_per_game_music_only.sql) ausführen. Globale Intro-/Standardmusik entfällt; eigene Dateien pro Spiel bleiben erhalten.
 8. Danach [die Migration für Admin-Fallbacks](supabase/migrations/20261226090000_admin_fallbacks.sql) ausführen. Sie ermöglicht Gewinnerkorrekturen für alle Spieltypen und Wiederholungen bereits abgerechneter Spiele. Lokal wird sie beim Start automatisch angewendet.
-9. In `online-config.js` die Projekt-URL und den öffentlichen Publishable Key prüfen. Nur öffentliche Werte verwenden. Für direkte Aktualisierungen öffentliche Realtime-Kanäle zulassen. Der Kanal meldet allein eine Änderung. Die jeweilige Ansicht lädt den sichtbaren Spielstand über eine Datenbankfunktion. Zusätzlich wird alle 3,5 Sekunden synchronisiert.
-10. Über GitHub Pages den Projektstamm veröffentlichen. Die Seite läuft ohne Build. Ein normaler statischer Webserver nutzt ebenfalls Supabase. Nur `npm start` verwendet die lokale Datenbank.
+9. [Die Erweiterung für den Auftraggeber-Spielplan](supabase/migrations/20261227090000_event.sql) ausführen. Lokal erfolgt dies beim Start automatisch.
+10. In `online-config.js` die Projekt-URL und den öffentlichen Publishable Key prüfen. Nur öffentliche Werte verwenden. Für direkte Aktualisierungen öffentliche Realtime-Kanäle zulassen. Der Kanal meldet allein eine Änderung. Die jeweilige Ansicht lädt den sichtbaren Spielstand über eine Datenbankfunktion. Zusätzlich wird alle 3,5 Sekunden synchronisiert.
+11. Über GitHub Pages den Projektstamm veröffentlichen. Die Seite läuft ohne Build. Ein normaler statischer Webserver nutzt ebenfalls Supabase. Nur `npm start` verwendet die lokale Datenbank.
 
 Beide Betriebsarten führen die gleichen Spielregeln aus. Räume werden getrennt gespeichert. Den Raumcode nur mit der Runde teilen. Der frühere TV-Modus ist aus der Bedienung entfernt; die Spielleitung teilt ihren Admin-Bildschirm direkt.
 
@@ -63,9 +82,9 @@ Der feste Intro-Track wird als statische Datei über GitHub Pages ausgeliefert. 
 
 Das reduziert den Verbrauch für 10–20 Personen erheblich, garantiert aber kein unbegrenztes Free-Kontingent. Sonstiger Monatsverbrauch, erneute Browserstarts und weitere Shows zählen weiterhin. Vor dem Abend den Supabase-Verbrauch prüfen und einen Probelauf mit der erwarteten Teilnehmerzahl machen. Bei Nutzung des lokalen Servers findet auch der Spielablauf ohne Supabase statt.
 
-## Aufstellung und Einsatz
+## Eigene Spiele: optionale Einsatzberechnung
 
-Mit **Show starten** schließen sich Beitritt und Spielplan. Alle beginnen standardmäßig mit 100 Chips und 0 Punkten. Die Spielleitung kann ein angekündigtes Spiel überspringen oder ein Spiel auch nach der Abrechnung mit allen Fragen neu starten. **Spiel neu starten** ist als Admin-Fallback nach dem Ergebnis und im Zwischenstand verfügbar und verlangt eine ausdrückliche Bestätigung. Dabei werden nur die Punkte und tatsächlich verbrauchten Chips dieses Spiels zurückgebucht; frühere Spiele bleiben erhalten. Anschließend beginnt dasselbe Spiel wieder bei der Vorstellung, mit neuer Setzphase bzw. neuem Spielstart.
+Diese Regeln beschreiben eigene Spiele mit ausgeschalteter Option **Feste Siegpunkte**. Im Standardplan bleiben die Gewinne unabhängig vom Gebot. Mit **Show starten** schließt sich der Spielerbeitritt. Alle beginnen standardmäßig mit 100 Chips und 0 Punkten. Die Spielleitung kann ein angekündigtes Spiel überspringen oder ein Spiel auch nach der Abrechnung mit allen Fragen neu starten. **Spiel neu starten** ist als Admin-Fallback nach dem Ergebnis und im Zwischenstand verfügbar und verlangt eine ausdrückliche Bestätigung. Dabei werden nur die Punkte und tatsächlich verbrauchten Chips dieses Spiels zurückgebucht; frühere Spiele bleiben erhalten. Anschließend beginnt dasselbe Spiel wieder bei der Vorstellung, mit neuer Setzphase bzw. neuem Spielstart.
 
 | Modus | Wer spielt mit? | Gewinn für Platz 1 |
 | --- | --- | --- |
@@ -79,7 +98,7 @@ Nur wer tatsächlich antritt, verbraucht beim abschließenden Auswerten einmal d
 
 ## Fragen und Wertung
 
-Jede digitale Frage beginnt mit fünf Sekunden Countdown. Nach dem Auflösen startet die Spielleitung mit **Nächste Frage** den nächsten Countdown. Erst die letzte Frage löst die gemeinsame Abrechnung aus. Die Zeitmessung erfolgt auf dem Server. Die Verbindung kann bei knappen Ergebnissen mitentscheiden.
+Quiz- und Schätzfragen beginnen mit fünf Sekunden Countdown. Jury-Abstimmungen und die beiden Standard-Buzzer-Spiele starten ohne Countdown. Nach dem Auflösen startet die Spielleitung mit **Nächste Frage** den nächsten Countdown. Erst die letzte Frage löst die gemeinsame Abrechnung aus. Die Zeitmessung erfolgt auf dem Server. Die Verbindung kann bei knappen Ergebnissen mitentscheiden.
 
 - **Quiz** erlaubt eine Antwort pro Person und Frage. Pro Team zählt die schnellste richtige Antwort. Es gewinnt, wer die meisten Fragen richtig hat. Bei gleicher Trefferzahl entscheidet die kürzere Gesamtzeit der richtigen Antworten.
 - **Schätzen** wertet je Frage den kleinsten absoluten Abstand pro Team oder Person. Wer mehr Fragen beantwortet hat, liegt vorn. Danach entscheidet die niedrigere Summe der Platzierungen. So zählen Fragen in unterschiedlichen Einheiten gleich viel.
@@ -92,4 +111,4 @@ Jede digitale Frage beginnt mit fünf Sekunden Countdown. Nach dem Auflösen sta
 
 ## Tests
 
-`npm test` startet die Datenbanktests mit einer temporären Datenbank. Die Tests prüfen unter anderem Rollen, verdeckte Gebote, Freichips, feste und gestaffelte Gewinne, Teamantworten, Buzzer-Sperren, Fragenfolgen, Zeitmessung, Gleichstände, lokale Medienreferenzen, Dateigrenzen, Medienzugriff und kleine Statusantworten ohne wiederholte Bilder.
+`npm test` startet die Datenbanktests für die Standardshow und die bisherigen frei konfigurierbaren Spiele mit einer temporären Datenbank. Die Tests prüfen unter anderem Rollen, verdeckte Gebote, Freichips, feste und gestaffelte Gewinne, Teamantworten, Buzzer-Sperren, Fragenfolgen, Zeitmessung, Gleichstände, lokale Medienreferenzen, Dateigrenzen, Medienzugriff und kleine Statusantworten ohne wiederholte Bilder.

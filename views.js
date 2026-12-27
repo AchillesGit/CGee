@@ -67,9 +67,9 @@ function qrImage(code) {
   q.make()
   return q.createDataURL(6, 20)
 }
-const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzen", buzzer: "Buzzer" }
+const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzen", buzzer: "Buzzer", jury: "Jury-Abstimmung", objects: "Gegenstände", laughter: "Nicht lachen" }
 const stake = (g, factor = g.factor) =>
-  g.mode === "all" ? num(g.prize) + " Punkte · ohne Einsatz" : g.base + " + Einsatz × " + factor
+  g.podium ? g.podium.join(" / ") + " Punkte" : g.mode === "all" || g.fixed ? num(g.prize) + " Punkte" + (g.mode === "all" ? " · ohne Einsatz" : " pro Gewinner") : g.base + " + Einsatz × " + factor
 const nameOf = (p) => esc(p.name) + (p.mine ? " (du)" : "")
 const playerBadge = (p) =>
   `<span class="player"><i>${esc(Array.from(p.name)[0].toUpperCase())}</i>${nameOf(p)}</span>`
@@ -130,19 +130,25 @@ function controls(s) {
     result: "Auswertung",
     standings: "Zwischenstand",
     final: "Finale",
+    tiebreak: "Stechen",
   }
   const me = s.players.find((p) => p.mine)
-  return `<div class="bar status"><div class="actions ${me ? "self" : ""}">${tag(stageNames[s.stage])}<b>${s.host ? "Spielleitung" : tv ? "TV" : nameOf(me)}</b>
+  return `<div class="bar status"><div class="actions ${me ? "self" : ""}">${tag(stageNames[s.stage])}<b>${s.host ? "Spielleitung" : tv ? "TV" : s.official ? esc(s.officialName) : nameOf(me)}</b>
     ${me ? wallet(me) + "<b>" + num(me.points) + " Pkt.</b>" : ""}</div>
     ${
-      s.host && s.stage === "lobby"
-        ? `<div class="actions">${primary("next", "Show starten", s.players.length ? "" : "disabled")}</div>`
+      s.host
+        ? `<div class="actions">${s.stage === "lobby" ? primary("next", "Show starten", s.players.length ? "" : "disabled") : ["intro", "standings"].includes(s.stage) ? button("manage", "Spielplan bearbeiten") : ""}
+</div>`
         : ""
     }
-    ${tv ? "<b>Raum " + s.code + "</b>" : ""}</div>`
+    ${button("scoreboard", "Punktestand")}${tv ? "<b>Raum " + s.code + "</b>" : ""}</div>`
 }
 function scoringRules(g) {
-  const team = g.mode !== "all"
+  const team = ["teams", "solo"].includes(g.mode)
+  if (g.type === "jury") return "Alle stimmen geheim ab. Für Spieler zählt jede passende Jury-Stimme."
+  if (g.type === "objects" || g.type === "laughter") return "Die Spielleitung erfasst das Ergebnis."
+  if (g.estimatePoints) return "Je Frage: 7 bis 1 Punkte nach Abstand. Gleicher Abstand ergibt dieselben Punkte. Am Ende zählt die Summe."
+  if (g.steal) return "Bei falscher Antwort ist der Gegner direkt zum Klauen dran. Die Spielleitung zählt laut und startet mit Weiter die nächste Frage."
   if (g.type === "buzzer")
     return (
       (team ? "Nach einem Fehler ist das Team" : "Nach einem Fehler bist du") +
@@ -178,14 +184,17 @@ function gameHead(s) {
       ${g.tiered ? tag(g.mode === "all" ? "100 / 50 / 25 %" : "100 / 50 %") : ""}
       ${g.questionCount > 1 ? tag(g.questionCount + " Fragen") : ""}
     </div></div>
+    ${s.host && g.hostNotes ? `<details><summary>Notizen für die Spielleitung</summary><p style="white-space:pre-line">${esc(g.hostNotes)}</p></details>` : ""}
     ${cover(g.image) || (s.stage === "intro" ? `<div class="round-number" aria-hidden="true">${s.num}</div>` : "")}</section>`
 }
-const activePlayers = (s) => s.players.filter((p) => p.side)
+const activePlayers = (s) => s.players.filter((p) => p.side && (!(s.event?.estimateTie || (s.stage === "tiebreak" && s.event?.tiePool)) || s.event.tiePool.includes(p.id)))
 function progress(done, total, what) {
   return `<div class="progress"><b>${done} von ${total} ${what}</b><progress value="${done}" max="${total}"></progress></div>`
 }
-function bidForm(p) {
-  return `<form class="inline" data-submit="bid" data-id="${p.id}">${numberField("value", nameOf(p) + " · bis " + num(Math.max(p.chips, 1)) + (p.chips ? " Chips" : " Freichip"), p.chips ? "" : 1, 0, Math.max(p.chips, 1))}
+function bidForm(p, s) {
+  const max = Math.min(s.maxBid, p.chips || (s.freeChip ? 1 : 0))
+  if (max < s.minBid || (!p.chips && !s.freeChip)) return `<p>${nameOf(p)} · Guthaben reicht nicht zum Bieten.</p>`
+  return `<form class="inline" data-submit="bid" data-id="${p.id}">${numberField("value", nameOf(p) + " · bis " + num(max) + (p.chips ? " Chips" : " Freichip"), p.chips ? "" : 1, s.minBid, max)}
     <button class="primary">Setzen</button></form>`
 }
 function betting(s, me) {
@@ -193,11 +202,11 @@ function betting(s, me) {
   return `<section class="panel"><h2>Verdeckt setzen</h2>
     <p>${s.game.mode === "solo" ? "Das höchste Gebot spielt gegen den Rest." : "Die höchsten Gebote sichern die Plätze. Bei Gleichstand entscheidet das Los."}
     Nur wer antritt, zahlt einmal für das ganze Spiel.</p>
-    ${tag("Setze realistisch – meist reichen 5 bis 20 Chips.")}
-    ${me?.chips === 0 || !me ? "<small>Bei 0 Chips kannst du 1 Freichip setzen.</small>" : ""}
+    ${tag("Gebot: " + s.minBid + " bis " + s.maxBid + " Chips (höchstens dein Guthaben)")}
+    ${s.freeChip && (me?.chips === 0 || !me) ? "<small>Bei 0 Chips kannst du 1 Freichip setzen.</small>" : ""}
     ${progress(count, s.players.length, "haben gesetzt")}
-    ${me ? (me.submitted ? tag("Dein Einsatz · " + me.bid + " Chips") : bidForm(me)) : ""}
-    ${list(s.players.map((p) => (p.manual && s.host && !p.submitted ? bidForm(p) : playerBadge(p) + (p.submitted ? tag("Gesetzt") : "Wartet"))))}
+    ${me ? (me.submitted ? tag("Dein Einsatz · " + me.bid + " Chips") : bidForm(me, s)) : ""}
+    ${list(s.players.map((p) => (p.manual && s.host && !p.submitted ? bidForm(p, s) : playerBadge(p) + (p.submitted ? tag("Gesetzt") : "Wartet"))))}
     ${s.host ? primary("close", "Einsätze aufdecken", count ? "" : "disabled") : ""}
   </section>`
 }
@@ -206,14 +215,14 @@ function lineup(s) {
   const change = s.host && s.game.mode !== "all"
   const sorted = [...s.players].sort((a, b) => (b.bid ?? -1) - (a.bid ?? -1))
   return `<section class="panel"><h2>Aufstellung</h2>
-    ${change ? "<p>Die Teams sind vorgeschlagen. Du kannst sie vor dem Start ändern.</p>" : ""}
+    ${change ? (s.game.finalTeams ? "<p>Finale: Teams manuell anhand der Punkte der sechs Mitspielenden setzen. A: 1/4/6 · B: 2/3/5.</p>" : "<p>Die Startplätze sind vorgeschlagen. Du kannst die Aufstellung vor dem Start ändern.</p>") : ""}
     <form id="play">${list(
       sorted.map(
         (p) =>
           playerBadge(p) +
-          `<b>${p.submitted ? p.bid + " Chips" : "Kein Gebot"}</b>` +
+          `<b>${p.submitted ? p.bid + " Chips" : "Kein Gebot"} · ${p.points} Punkte</b>` +
           (change && p.submitted
-            ? `<select name="${p.id}" aria-label="Team von ${esc(p.name)}">${["A", "B", ""].map((side) => `<option value="${side}" ${(p.side || "") === side ? "selected" : ""}>${teamName(side)}</option>`).join("")}</select>`
+            ? `<select name="${p.id}" aria-label="Team von ${esc(p.name)}">${(s.game.mode === "entrants" ? ["single", ""] : ["A", "B", ""]).map((side) => `<option value="${side}" ${(p.side || "") === side ? "selected" : ""}>${teamName(side)}</option>`).join("")}</select>`
             : tag(teamName(p.side))),
       ),
     )}
@@ -223,6 +232,7 @@ const letters = ["A", "B", "C", "D"]
 function answerForm(g, p, manual = false) {
   if (g.type === "quiz")
     return `${manual ? playerBadge(p) : ""}<div class="answers">${g.options.map((o, i) => button("answer", "<b>" + letters[i] + "</b>" + esc(o), "choice", `data-value="${i}" data-id="${p.id}"`)).join("")}</div>`
+  if (g.answerFormat === "duration") return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Dein Tipp in Minuten:Sekunden", "", 'required inputmode="decimal" placeholder="10:24 oder 10,4"')}<button class="primary">Abgeben</button></form>`
   return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Deine Schätzung", "", 'type="number" step="any" min="-1000000000000" max="1000000000000" inputmode="decimal" required')}<button class="primary">Abgeben</button></form>`
 }
 function buzzButton(p, manual = false) {
@@ -258,16 +268,16 @@ function buzzer(s, me) {
 function question(s, me) {
   const g = s.game,
     active = activePlayers(s)
-  const answering = me?.side && !me.answered
-  const head = `<div class="bar">${tag("Frage " + s.questionNo + " von " + g.questionCount)}${me?.side && me.side !== "single" ? tag(teamName(me.side)) : ""}</div>
+  const answering = me && active.some((p) => p.id === me.id) && !me.answered
+  const head = `<div class="bar">${tag(s.event?.estimateTie ? "Stechfrage " + (s.event.tieIndex + 1) : "Frage " + s.questionNo + " von " + g.questionCount)}${me?.side && me.side !== "single" ? tag(teamName(me.side)) : ""}</div>
     <div id="countdown" class="countdown" role="timer" aria-label="Countdown"></div><div id="question" hidden>
-    <div class="prompt"><h2 class="question">${esc(g.question)}</h2>${cover(g.questionImage)}</div>`
+    ${!g.hostOnlyQuestion || s.host ? `<div class="prompt"><h2 class="question">${esc(g.question)}</h2>${cover(g.questionImage)}</div>` : ""}`
   if (g.type === "buzzer") return head + buzzer(s, me) + "</div>"
   return (
     head +
     `
     ${answering ? answerForm(g, me) : g.type === "quiz" ? `<div class="answers">${g.options.map((o, i) => `<div class="choice"><b>${letters[i]}</b>${esc(o)}</div>`).join("")}</div>` : ""}
-    ${me ? (me.answered ? tag("Antwort gespeichert · " + (g.type === "quiz" ? letters[me.reply] : num(me.reply))) : !me.side ? tag("Du setzt aus") : "") : ""}
+    ${me ? (me.answered ? tag("Antwort gespeichert · " + (g.type === "quiz" ? letters[me.reply] : formatEstimate(g, me.reply))) : !me.side ? tag("Du setzt aus") : "") : ""}
     ${progress(active.filter((p) => p.answered).length, active.length, "Antworten")}
     ${
       s.host
@@ -285,7 +295,7 @@ function manualChoices(s, correction = false) {
     active = activePlayers(s)
   const tiedTeams = g.mode !== "all" && new Set(active.filter((p) => p.place === 1).map((p) => p.side)).size > 1
   const choices =
-    g.mode === "all"
+    ["all", "entrants"].includes(g.mode)
       ? active.map((p) => [p.id, esc(p.name)])
       : ["A", "B"].map((side) => [
           side,
@@ -298,15 +308,15 @@ function manualChoices(s, correction = false) {
         ])
   return list(
     choices.map(([key, name]) => {
-      const place = active.find((p) => g.mode === "all" ? p.id === key : p.side === key)?.place
+      const place = active.find((p) => ["all", "entrants"].includes(g.mode) ? p.id === key : p.side === key)?.place
       if (!s.host) return `<strong>${name}</strong>`
-      if (g.mode === "all" && g.tiered)
+      if (["all", "entrants"].includes(g.mode) && (g.tiered || (correction && g.podium)))
         return `<label class="bar placing">${name}
       <select name="${key}"><option value="">Kein Gewinn</option>
       ${[1, 2, 3].map((n) => `<option value="${n}" ${correction && place === n ? "selected" : ""}>${n}. Platz · ${[100, 50, 25][n - 1]} %</option>`).join("")}</select></label>`
-      return `<label class="select"><input type="${g.mode === "all" ? "checkbox" : "radio"}" name="winner" value="${key}" ${correction && place === 1 && !tiedTeams ? "checked" : ""}>${name}</label>`
+      return `<label class="select"><input type="${["all", "entrants"].includes(g.mode) ? "checkbox" : "radio"}" name="winner" value="${key}" ${correction && place === 1 && !tiedTeams ? "checked" : ""}>${name}</label>`
     }),
-  ) + (correction && g.mode !== "all" ? `
+  ) + (correction && ["teams", "solo"].includes(g.mode) ? `
     <label class="select"><input type="radio" name="winner" value="tie" ${tiedTeams ? "checked" : ""}>Unentschieden · beide Teams gewinnen</label>
     <label class="select"><input type="radio" name="winner" value="" ${active.some((p) => p.place === 1) ? "" : "checked"}>Niemand hat gewonnen</label>` : "")
 }
@@ -314,7 +324,7 @@ function scoringControls(s) {
   const g = s.game,
     last = s.questionNo >= g.questionCount
   const factor =
-    g.mode !== "all" && last ? numberField("factor", "Multiplikator", s.factor ?? g.factor, 1, 100) : ""
+    g.mode !== "all" && !g.fixed && last ? numberField("factor", "Multiplikator", s.factor ?? g.factor, 1, 100) : ""
   if (g.type === "buzzer")
     return `
     ${g.answer ? `<details><summary>Musterlösung anzeigen · am geteilten Bildschirm sichtbar</summary><p>${esc(g.answer)}</p></details>` : ""}
@@ -322,7 +332,7 @@ function scoringControls(s) {
       s.buzzerId
         ? '<button class="wrong" data-verdict="wrong">Falsch</button><button class="primary" data-verdict="correct">Richtig</button>'
         : "<button>Ohne Treffer auflösen</button>"
-    }</div>`
+    }${g.steal ? button("skipQuestion", "Überspringen") : ""}</div>`
   return `<div class="inline">${factor}${nextSubmit(last ? "Auswerten" : "Frage auflösen")}</div>`
 }
 function live(s, me) {
@@ -332,7 +342,7 @@ function live(s, me) {
     ${
       manual || s.host
         ? `<form id="score" ${manual ? "" : "hidden"}>
-    ${manual ? manualChoices(s) : ""}
+    ${manual && s.game.allowNone ? "<p>Keinen, einen oder zwei Gewinner auswählen. Zwei Gewinner teilen die zwölf Punkte.</p>" : ""}${manual ? manualChoices(s) : ""}
     ${s.host ? scoringControls(s) : ""}
     </form>`
         : ""
@@ -340,23 +350,28 @@ function live(s, me) {
 }
 const points = (p) => `<b>${num(p.points)} Pkt.</b>`
 const seconds = (ms) => (ms / 1000).toFixed(3).replace(".", ",") + " s"
+function formatEstimate(g, value) {
+  if (g.answerFormat !== "duration") return num(value)
+  const seconds = Math.round(value)
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " Minuten"
+}
 function answerDetail(g, p) {
   if (!p.answered) return g.type === "buzzer" ? "Nicht gebuzzert" : "Keine Antwort"
-  if (g.type === "estimate") return "Tipp " + num(p.reply) + " · Abstand " + num(Math.abs(g.answer - p.reply))
+  if (g.type === "estimate") return "Tipp " + formatEstimate(g, p.reply) + " · Abstand " + (g.answerFormat === "duration" ? num(Math.abs(g.answer - p.reply)) + " Sekunden" : num(Math.abs(g.answer - p.reply)))
   const value = g.type === "quiz" ? letters[p.reply] : p.reply ? "Richtig" : "Falsch"
   return value + " · " + seconds(p.ms)
 }
 function result(s) {
   const g = s.game,
     review = s.stage === "review",
-    digital = g.type !== "manual"
+    digital = ["quiz", "estimate", "buzzer"].includes(g.type)
   const solution = !digital
     ? ""
     : g.type === "quiz"
       ? letters[g.answer] + " · " + esc(g.options[g.answer])
       : g.type === "buzzer"
         ? esc(g.answer)
-        : num(g.answer)
+        : formatEstimate(g, g.answer)
   const position = (p) => (review ? p.questionPlace : p.place)
   const sorted = [...s.players].sort(
     (a, b) => (position(a) ?? Infinity) - (position(b) ?? Infinity) || b.gained - a.gained,
@@ -370,17 +385,20 @@ function result(s) {
         ${g.answerImage ? `<figure class="answer-picture"><figcaption>Antwortbild</figcaption>${cover(g.answerImage, "Bild zur richtigen Antwort")}</figure>` : ""}`
         : ""
     }
-    ${!sorted.some((p) => position(p) === 1) ? "<p>Niemand hat gewonnen.</p>" : ""}
+    ${g.type === "jury" ? `<h3>${esc(g.question)}</h3>` : ""}
+    ${!(g.type === "jury" && review) && !sorted.some((p) => position(p) === 1) ? "<p>Niemand hat gewonnen.</p>" : ""}
     ${list(
       sorted.map((p) => {
         const details = []
-        if (!p.side) details.push("Ausgesetzt")
+        if (!p.side) details.push(g.type === "jury" ? "Jury" : "Ausgesetzt")
         else {
           if (p.side !== "single") details.push(teamName(p.side), p.bid + " Chips")
           if (digital) details.push(answerDetail(g, p))
-          if (g.questionCount > 1)
+          if (g.type === "jury" || g.type === "objects") details.push(p.hits + " Treffer")
+          if (g.type === "jury" && p.reply !== null) details.push("Tipp: " + esc(g.candidates[p.reply]))
+          if (g.questionCount > 1 && digital)
             details.push(
-              g.type === "estimate"
+              g.estimatePoints ? p.hits + " Schätzpunkte" : g.type === "estimate"
                 ? p.hits + " Tipps · Platzsumme " + p.metric
                 : p.hits + " Treffer · " + seconds(p.metric * 1000),
             )
@@ -392,7 +410,7 @@ function result(s) {
           ${position(p) === 1 ? icon("host") : ""}${review ? "" : `<strong class="${p.gained ? "gold" : ""}">+${num(p.gained)} Pkt.</strong>`}`
       }),
     )}
-    ${s.host ? `<div class="actions">${!review ? button("correctResult", "Gewinner ändern") : ""}${review ? primary("nextQuestion", "Nächste Frage") : primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
+    ${s.host ? `<div class="actions">${!review ? button("correctResult", "Gewinner ändern") : ""}${review ? primary("nextQuestion", s.event?.estimatePending ? "Stechfrage starten" : g.type === "jury" && s.questionNo === g.questionCount ? "Spiel abschließen" : "Weiter") : primary("standings", "Zum Zwischenstand")}</div>` : ""}</section>`
 }
 function standings(s) {
   const final = s.stage === "final"
@@ -417,7 +435,7 @@ function standings(s) {
           const position = rank(s.players, p)
           const delta = rank(s.players, p, true) - position
           return `<span class="meter" style="width:${(100 * p.points) / Math.max(1, s.players[0].points)}%"></span><strong class="index">${position}.</strong><div class="grow">${playerBadge(p)}
-        ${delta && !final ? tag((delta > 0 ? "↑ " : "↓ ") + Math.abs(delta)) : ""}</div>${wallet(p)}${points(p)}
+        ${delta && !final ? tag((delta > 0 ? "↑ " : "↓ ") + Math.abs(delta)) : ""}</div>${wallet(p)}${points(p)}${!final && p.gained ? tag("+" + p.gained + " zuletzt") : ""}
         ${s.host && !final ? tool("adjust", "Spielstand korrigieren", "edit", p.id) : ""}`
         }),
       )}
@@ -426,6 +444,57 @@ function standings(s) {
       ${final && !tv ? '<a class="button" href="./">Zur Startseite</a>' : ""}
     </section>`
 }
+function gameScore(s) {
+  const active = activePlayers(s)
+  const teams = ["teams", "solo"].includes(s.game.mode)
+  const rows = teams ? ["A", "B"].map((side) => {
+    const group = active.filter((p) => p.side === side)
+    return `<strong>${teamName(side)} · ${group.map((p) => esc(p.name)).join(", ")}</strong><b>${group[0]?.hits ?? 0} Treffer</b>`
+  }) : active.map((p) => playerBadge(p) + `<b>${p.hits} ${s.game.estimatePoints ? "Schätzpunkte" : "Treffer"}</b>`)
+  return `<section class="panel"><h2>Spielstand</h2>${list(rows)}</section>`
+}
+function jury(s, me) {
+  const official = (s.host || s.official) && s.game.juryHosts
+  const voted = official ? s.event.voted : me?.answered
+  const voting = (official || me) && !voted
+  return `<section class="panel"><h2>Frage ${s.questionNo} von ${s.game.questionCount}</h2>
+    <h2>${esc(s.game.question)}</h2>
+    ${tag(!me && !official ? "Spielleitung · ohne Stimme" : official || !me?.side ? "Jury-Stimme" : "Dein Tipp zur Jury")}
+    ${voting ? `<form data-submit="vote"><label>Name auswählen<select name="value">${s.game.candidates.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join("")}</select></label>${nextSubmit("Geheim abgeben")}</form>` : !tv && (me || official) ? "<p>Stimme gespeichert.</p>" : ""}
+    ${progress(s.players.filter((p) => p.answered).length + s.event.voteCount, s.players.length + (s.game.juryHosts ? 2 : 0), "Stimmen")}
+    ${s.host ? `<form id="score">${nextSubmit("Trotzdem aufdecken")}</form>` : ""}
+    ${s.host && s.game.juryHosts && !s.event.officialConnected ? "<p>Die zweite Spielleitung tritt in der Lobby über ein eigenes Handy bei.</p>" : ""}
+  </section>${gameScore(s)}`
+}
+function tiebreak(s) {
+  const g = s.game
+  const active = activePlayers(s)
+  const options = ["all", "entrants"].includes(g.mode)
+    ? active.map((p) => [p.id, p.name]) : [["A", "Team A"], ["B", "Team B"]]
+  return `<section class="panel"><h2>Stechen</h2><p>${g.type === "jury" ? "Backup-Fragen analog spielen und die Punkte eintragen. Danach den Sieger auswählen; falls nötig Schnick-Schnack-Schnuck." : "Gleichstand: Die Spielleitung führt das beschriebene Stechen durch und trägt den Sieger ein."}</p>
+    ${s.host && g.backup ? `<ol>${g.backup.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+    ${s.host && g.type === "jury" ? `<form id="tie-points">${active.map((p) => numberField(p.id, esc(p.name) + " · Treffer gesamt", p.hits, 0, 99999)).join("")}${nextSubmit("Punkte speichern")}</form>` : ""}
+    ${s.host && g.estimatePoints ? `<form id="resolve-podium">${s.players.map((p) => numberField(p.id, esc(p.name) + " · Endplatz", p.place, 1, s.players.length)).join("")}${nextSubmit("Platzierung bestätigen")}</form>` : s.host ? `<form id="resolve-tie"><label>Gewinner<select name="winner">${options.map(([key, name]) => `<option value="${key}">${esc(name)}</option>`).join("")}</select></label>${nextSubmit("Sieg bestätigen")}</form>` : "<p>Die Spielleitung entscheidet das Stechen.</p>"}</section>${gameScore(s)}`
+}
+function eventLive(s, me) {
+  const g = s.game
+  if (g.type === "jury") return jury(s, me)
+  if (g.type === "objects") {
+    const step = s.event.objects ?? 0
+    const side = step < 5 ? "A" : "B"
+    const p = s.players.find((p) => p.side === side)
+    return `<section class="panel"><h2>${esc(p?.name)} · Gegenstand ${step % 5 + 1} von 5</h2><p>20 Sekunden laut zählen.</p>
+      ${s.host ? [true, false].map((correct) => button("objectJudge", correct ? "Richtig" : "Falsch", correct ? "primary" : "wrong", `data-value="${correct}" data-index="${step}"`)).join("") : ""}
+      </section>${gameScore(s)}`
+  }
+  if (g.type === "laughter") return `<section class="panel"><h2>Lacher zählen</h2>${["A", "B"].map((side) => `<article><h2>${teamName(side)} · −${s.event[side] ?? 0}</h2><p>${activePlayers(s).filter((p) => p.side === side).map((p) => esc(p.name)).join(", ")}</p>${s.host ? button("laugh", "Lacher Team " + side, "primary", `data-value="${side}"`) + button("undoLaugh", "Rückgängig Team " + side, "", `data-value="${side}" ${s.event[side] ? "" : "disabled"}`) : ""}</article>`).join("")}${s.host ? primary("completeCounters", "Spiel auswerten") : ""}</section>`
+  return live(s, me) + (g.type !== "manual" ? gameScore(s) : "")
+}
+
+function cumulative(s) {
+  return `<section class="panel standings"><h2>Zwischenstand</h2>${list(s.players.map((p) => `<b class="index">${rank(s.players, p)}.</b><div class="grow">${playerBadge(p)}</div><b>${p.points} Punkte</b>${wallet(p)}${tag("+" + p.gained + " zuletzt")}`))}</section>`
+}
+
 function content(s) {
   const me = s.players.find((p) => p.mine)
   if (s.stage === "lobby") return lobby(s, me)
@@ -439,9 +508,10 @@ function content(s) {
           : "<p>Gleich beginnt die Setzphase.</p>",
     bet: betting,
     lineup,
-    live,
-    review: result,
-    result,
+    live: (s, me) => eventLive(s, me),
+    tiebreak,
+    review: (s) => result(s) + gameScore(s),
+    result: (s) => result(s) + cumulative(s),
   }
   return (
     gameHead(s) +

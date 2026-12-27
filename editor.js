@@ -2,6 +2,7 @@ import { esc, icon, button, tool, field, numberField, nextSubmit, letters, label
 import { templates, defaultPrizes } from "./games.js"
 import { saveMedia, listMedia, deleteMedia } from "./media-store.js"
 
+let editingGame
 const dialog = document.querySelector("#editor")
 const options = (set, pick) =>
   Object.entries(set)
@@ -139,6 +140,10 @@ export function editShow(plan) {
       picture(plan.image, "Titelbild") +
       numberField("chips", "Startchips pro Person", plan.chips, 1, 99999) +
       `<details><summary>Lokale Medien verwalten</summary><p>Dateien bleiben auf diesem Gerät. Löschen betrifft auch andere Spielpläne, die dieselbe Datei verwenden.</p><div id="stored-media"></div></details>` +
+      numberField("minBid", "Mindestgebot", plan.minBid ?? 0, 0, 99999) +
+      numberField("maxBid", "Maximalgebot", plan.maxBid ?? 99999, 1, 99999) +
+      `<label class="select"><input type="checkbox" name="freeChip" ${plan.freeChip !== false ? "checked" : ""}>Freichip bei leerem Guthaben</label>` +
+      field("hostNames", "Spielleitung (zwei Namen, mit Komma trennen)", (plan.hostNames ?? ["Spielleitung", "Spielleitung 2"]).join(", "), 'required') +
       "<h2>Preise für die Siegerehrung</h2>" +
       (plan.prizes ?? defaultPrizes)
         .map(
@@ -165,6 +170,10 @@ export function readShow(form) {
     title: form.elements.title.value.trim(),
     image: readPicture(form),
     chips: Number(form.elements.chips.value),
+    minBid: Number(form.elements.minBid.value),
+    maxBid: Number(form.elements.maxBid.value),
+    freeChip: form.elements.freeChip.checked,
+    hostNames: form.elements.hostNames.value.split(",").map((n) => n.trim()),
     prizes: [...form.querySelectorAll(".prize")].map((card) => ({
       title: card.querySelector('[name="prize"]').value.trim(),
       image: readPicture(card),
@@ -185,7 +194,7 @@ function questionCard(type, q = {}) {
             'type="number" step="any" min="-1000000000000" max="1000000000000" required',
           )
         : field("answer", "Musterlösung (optional)", q.answer, 'maxlength="500"')
-  return `<div class="edit-card question-card">
+  return `<div class="edit-card question-card" data-format="${esc(q.format)}">
     <div class="bar"><strong></strong>${tool("delete-question", "Frage entfernen", "close", "")}</div>
     <label>Fragetext<textarea name="question" rows="2" required maxlength="500">${esc(q.question)}</textarea></label>
     <div class="question-image">${picture(q.image, "Fragebild")}</div>
@@ -250,24 +259,34 @@ export function editGame(plan, index) {
   )
   const form = dialog.querySelector("form")
   function fields(g) {
+    editingGame = structuredClone(g)
     dialog.querySelector("#game-fields").innerHTML = `
       ${field("title", "Spielname", g.title, 'required maxlength="80"')}
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
       ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos (optional)", true)}</div>` : ""}
       <div class="pair">
-        <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle" }, g.mode)}</select></label>
-        ${numberField("size", "Personen je Team", g.size, 1, 20)}
+        <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle", entrants: "Einzelne Startplätze nach Gebot" }, g.mode)}</select></label>
+        ${numberField("size", "Personen je Team / einzelne Startplätze", g.size, 1, 20)}
       </div>
+      <label class="select"><input type="checkbox" name="fixed" ${g.fixed ? "checked" : ""}>Feste Siegpunkte, unabhängig vom Einsatz</label>
       <div class="pair stakes">${numberField("base", "Grundpunkte", g.base, 0, 999)}${numberField("factor", "Multiplikator", g.factor, 1, 100)}</div>
       ${numberField("prize", "Gewinn in Punkten", g.prize, 1, 99999)}
       <small id="score-hint"></small>
+      ${g.podium ? g.podium.map((n, i) => numberField("podium" + i, "Siegpunkte Platz " + (i + 1), n, 0, 99999)).join("") : ""}
+      ${g.tieQuestions ? `<h3>Stechfragen</h3>${g.tieQuestions.map((q) => `<div class="tie-card">${field("tieQuestion", "Stechfrage", q.question, 'required maxlength="500"')}${field("tieAnswer", "Lösung", q.answer, 'required type="number" step="any"')}</div>`).join("")}` : ""}
+      ${g.target ? numberField("target", "Zum Sieg nötige Treffer", g.target, 1, 1000) : ""}
+      ${g.regularCount ? numberField("regularCount", "Reguläre Fragen / Songs vor Backup", g.regularCount, 1, g.questions.length) : ""}
+      ${g.type === "jury" && !g.dynamicCandidates ? field("candidates", "Namensauswahl (mit Komma trennen)", g.candidates.join(", "), "required") : ""}
+      ${g.dynamicCandidates ? "<p>Namensauswahl: automatisch alle angemeldeten Spieler und beide Spielleiter.</p>" : ""}
+      <label>Notizen nur für die Spielleitung<textarea name="hostNotes" rows="3">${esc(g.hostNotes)}</textarea></label>
+      ${g.backup ? `<label>Backup-Fragen (eine pro Zeile)<textarea name="backup" rows="3">${esc(g.backup.join("\n"))}</textarea></label>` : ""}
       <div class="tiers">
         <label class="select"><input type="checkbox" name="tiered" ${g.tiered ? "checked" : ""}>Gewinn abstufen</label>
         <small id="tier-hint"></small>
       </div>
       ${
-        g.type === "manual"
+        ["manual", "objects", "laughter"].includes(g.type)
           ? ""
           : `<div id="questions">${g.questions.map((q) => questionCard(g.type, q)).join("")}</div>
         ${button("add-question", icon("plus") + "Frage hinzufügen", "secondary")}`
@@ -275,20 +294,23 @@ export function editGame(plan, index) {
     const els = form.elements
     els.mode.onchange = () => {
       const all = els.mode.value === "all"
+      const fixed = all || els.fixed.checked
       for (const field of [els.size, els.base, els.factor, els.prize]) {
-        field.disabled = field === els.size ? els.mode.value !== "teams" : field === els.prize ? !all : all
+        field.disabled = field === els.size ? !["teams", "entrants"].includes(els.mode.value) : field === els.prize ? !fixed : fixed
         field.parentElement.hidden = field.disabled
       }
-      form.querySelector(".stakes").hidden = all
+      form.querySelector(".stakes").hidden = fixed
       form.querySelector("#score-hint").textContent = all
         ? "Alle spielen ohne Einsatz um den festen Gewinn."
+        : fixed ? "Gebote vergeben Startplätze. Gewinner erhalten die festen Siegpunkte."
         : "Ein Einsatz für das ganze Spiel. Gewinn = Grundpunkte + eigener Einsatz × Multiplikator."
       form.querySelector("#tier-hint").textContent = all
         ? "Platz 1 · 100 % / Platz 2 · 50 % / Platz 3 · 25 %"
         : "Erstes Team · 100 % / Zweites Team · 50 %"
     }
+    els.fixed.onchange = els.mode.onchange
     els.mode.onchange()
-    if (g.type !== "manual") numberQuestions()
+    if (!["manual", "objects", "laughter"].includes(g.type)) numberQuestions()
   }
   fields(game)
   form.elements.type.onchange = (e) => fields(templates[e.target.value])
@@ -297,6 +319,9 @@ export function editGame(plan, index) {
 export function readGame(form) {
   const els = form.elements
   const g = {
+    ...editingGame,
+    fixed: els.fixed.checked,
+    hostNotes: els.hostNotes.value.trim(),
     music: "off",
     audio: "",
     type: els.type.value,
@@ -310,14 +335,21 @@ export function readGame(form) {
     prize: Number(els.prize.value || 20),
     tiered: els.tiered.checked,
   }
-  if (g.type !== "manual") {
+  if (els.target) g.target = Number(els.target.value)
+  if (els.regularCount) g.regularCount = Number(els.regularCount.value)
+  if (els.candidates) g.candidates = els.candidates.value.split(",").map((n) => n.trim())
+  if (els.backup) g.backup = els.backup.value.split("\n").filter(Boolean)
+  if (g.tieQuestions) g.tieQuestions = [...form.querySelectorAll(".tie-card")].map((card) => ({question: card.querySelector('[name="tieQuestion"]').value.trim(), answer: Number(card.querySelector('[name="tieAnswer"]').value)}))
+  if (g.podium) g.podium = [0, 1, 2].map((i) => Number(els["podium" + i].value))
+  if (!["manual", "objects", "laughter"].includes(g.type)) {
     g.questions = [...form.querySelectorAll(".question-card")].map((card) => {
       const answer = card.querySelector('[name="answer"]').value
       const q = {
+        ...(card.dataset.format ? { format: card.dataset.format } : {}),
         question: card.querySelector("textarea").value.trim(),
         image: readPicture(card.querySelector(".question-image")),
         answerImage: readPicture(card.querySelector(".answer-image")),
-        answer: g.type === "buzzer" ? answer.trim() : Number(answer),
+        answer: ["buzzer", "jury"].includes(g.type) ? answer.trim() : Number(answer),
       }
       if (g.type === "quiz")
         q.options = [...card.querySelectorAll('[name="option"]')].map((o) => o.value.trim())

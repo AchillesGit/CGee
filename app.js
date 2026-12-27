@@ -9,6 +9,7 @@ import {
   numberField,
   nextSubmit,
   playerBadge,
+  esc,
   progress,
   activePlayers,
   controls,
@@ -95,6 +96,7 @@ function landing() {
           ${field("room", "Spielcode", validCode(invited) ? invited : "", 'maxlength="8" minlength="8" pattern="[a-fA-F0-9]{8}" placeholder="z. B. A1B2C3D4" spellcheck="false" autocapitalize="characters" required')}
           ${field("name", "Dein Name", "", 'maxlength="32" placeholder="z. B. Alex" autocomplete="nickname" required')}
         </div>
+        <label>Rolle<select name="role"><option value="player">Spieler</option><option value="official">Zweite Spielleitung</option></select></label>
         ${nextSubmit("Beitreten")}
       </form>
       <section class="panel create">
@@ -138,7 +140,7 @@ async function refresh(room = state?.code) {
         state?.stage !== snapshot.stage ||
         state?.num !== snapshot.num ||
         state?.questionNo !== snapshot.questionNo
-      if (snapshot.mediaKey) {
+      if (snapshot.mediaKey && !snapshot.official) {
         if (mediaCache?.key !== snapshot.mediaKey) {
           mediaCache = await rpc({ resource: "media", room, media_key: snapshot.mediaKey })
           if (!mediaCache) { again = true; continue }
@@ -296,7 +298,7 @@ async function copyLink(screen) {
     window.prompt("Link zum Kopieren", link)
   }
 }
-main.addEventListener("click", (event) => {
+function handleAction(event) {
   const btn = event.target.closest("button[data-act]")
   if (!btn || busy) return
   const { act, index, value, id } = btn.dataset
@@ -310,13 +312,34 @@ main.addEventListener("click", (event) => {
       if (
         saved &&
         confirm(
-          "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit den Beispielspielen.",
+          "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit dem Standard-Spielplan.",
         )
       ) {
         return send("create", upgradePlan(JSON.parse(saved)))
       }
       return send("create", defaultPlan)
     }
+    case "manage": {
+      dialog.innerHTML = `<div class="panel"><div class="bar"><h2>Spielplan bearbeiten</h2>${button("dismiss", "Schließen")}</div>${button("settings", "Show anpassen")}${button("new", "Spiel hinzufügen")}${plan.games.map((g, j) => `<p>${j + 1}. ${esc(g.title)} ${j >= (state.stage === "intro" ? state.num - 1 : state.num) ? button("edit", "Bearbeiten", "", `data-index="${j}"`) + button("delete", "Entfernen", "", `data-index="${j}"`) + (j > (state.stage === "intro" ? state.num - 1 : state.num) ? button("up", "Nach oben", "", `data-index="${j}"`) : "") : " · gespielt"}</p>`).join("")}</div>`
+      dialog.showModal()
+      return
+    }
+    case "scoreboard": {
+      dialog.innerHTML = `<div class="panel"><div class="bar"><h2>Punktestand</h2>${button("dismiss", "Schließen")}</div>${state.players.map((p) => `<p>${playerBadge(p)} · <b>${p.points} Punkte</b> · ${p.chips} Chips${p.gained ? " · +" + p.gained + " zuletzt" : ""}${state.host && state.stage !== "lobby" ? button("adjust", "Korrigieren", "", `data-index="${p.id}"`) : ""}</p>`).join("")}</div>`
+      dialog.showModal()
+      return
+    }
+    case "laugh":
+    case "undoLaugh":
+      return send(act, { side: value })
+    case "objectJudge":
+      return send(act, { step: i, correct: value === "true" })
+    case "add-question":
+    case "delete-question":
+    case "clear-image":
+    case "clear-media":
+    case "delete-media":
+      return
     case "copy":
       return copyLink(false)
     case "remove":
@@ -348,6 +371,7 @@ main.addEventListener("click", (event) => {
         "Spielstand korrigieren",
         "adjust",
         `<input type="hidden" name="id" value="${index}">${playerBadge(player)}` +
+          field("name", "Name", player.name, 'required maxlength="32"') +
           numberField("chips", "Chips", player.chips, 0, 99999) +
           numberField("points", "Punkte", player.points, 0, 999999999),
       )
@@ -375,6 +399,10 @@ main.addEventListener("click", (event) => {
       break
   }
   send(act)
+}
+main.addEventListener("click", handleAction)
+dialog.addEventListener("click", (event) => {
+  if (event.target.closest("button[data-act]")?.dataset.act !== "dismiss") handleAction(event)
 })
 document.addEventListener("submit", (event) => {
   event.preventDefault()
@@ -384,7 +412,13 @@ document.addEventListener("submit", (event) => {
   const plan = structuredClone(state?.plan)
   switch (form.getAttribute("id")) {
     case "join":
-      return send("join", { room: data.room.toUpperCase(), name: data.name.trim() })
+      return send(data.role === "official" ? "joinOfficial" : "join", { room: data.room.toUpperCase(), name: data.name.trim() })
+    case "resolve-podium":
+      return send("resolvePodium", { places: data })
+    case "resolve-tie":
+      return send("resolveTie", data)
+    case "tie-points":
+      return send("tiePoints", { scores: data })
     case "settings":
       try { return savePlan({ ...plan, ...readShow(form) }) }
       catch (error) { $("#form-error").textContent = error.message; return }
@@ -425,6 +459,13 @@ document.addEventListener("submit", (event) => {
       form.reset()
       return send("add", data)
     default:
+      if (form.dataset.submit === "answer" && state.game.answerFormat === "duration") {
+        const value = data.value.trim().replace(",", ".")
+        const match = /^(\d+):([0-5]\d)$/.exec(value)
+        const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : /^\d+(\.\d+)?$/.test(value) ? Number(value) * 60 : NaN
+        if (!Number.isFinite(seconds)) return message("Bitte Minuten:Sekunden (z. B. 10:24) oder Dezimalminuten eingeben.", true)
+        return send("answer", { id: form.dataset.id, value: seconds })
+      }
       return send(form.dataset.submit, { id: form.dataset.id, value: data.value })
   }
 })
