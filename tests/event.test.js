@@ -1,7 +1,8 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from '../database.js'
-import { defaultPlan } from '../games.js'
+import { access } from 'node:fs/promises'
+import { defaultPlan, renewPlan } from '../games.js'
 let db
 before(async () => { db = await database() })
 after(async () => { await db.close() })
@@ -33,7 +34,7 @@ async function room(game) {
   }
   const pids = ids.map((_, i) => (null))
   for (const [i,p] of (await read()).players.entries()) pids[Number(p.name.split(" ")[1])] = p.id
-  return {host,official,ids,pids,read,act,play}
+  return {code,host,official,ids,pids,read,act,play}
 }
 test('Full event plan validates; four qualifiers, three jurors, host excluded and fixed candidate names', async () => {
   const host = crypto.randomUUID()
@@ -216,4 +217,34 @@ test('Default show requires seven players and reserves both host names',async()=
   await assert.rejects(db.rpc(host,{room:code,action:'next',data:{stage:snapshot.stage,num:snapshot.num}}),/Spieler/)
   const r=await room(eventGame(4))
   await assert.rejects(r.act('join',{name:'Nummer acht'},crypto.randomUUID()),/belegt/)
+})
+test('Price questions ship with pictures; the price picture stays hidden until the review', async () => {
+  const pictured = defaultPlan.games[0].questions.filter(q=>q.image || q.answerImage)
+  assert.deepEqual(pictured.map(q=>q.answer),[8000,1650,17,1499,900])
+  for (const q of pictured) {
+    assert.match(q.image,/-frage\.webp$/)
+    assert.equal(q.answerImage,q.image.replace('-frage','-loesung'))
+    for (const path of [q.image,q.answerImage]) await access(new URL('../'+path,import.meta.url))
+  }
+  const r = await room(eventGame(1,{ questions:[pictured[0]] }))
+  await r.play()
+  const media = async (state) => db.rpc(r.ids[0],{room:r.code,resource:'media',media_key:state.mediaKey})
+  const live = await r.read(r.ids[0])
+  assert.equal((await media(live)).questionImage,pictured[0].image)
+  assert.equal((await media(live)).answerImage,null)
+  assert.ok(!JSON.stringify(live).includes('loesung'))
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,live.start-live.now)+50))
+  for (const id of r.ids) await r.act('answer',{value:5000},id)
+  const review = await r.read(r.ids[0])
+  assert.equal(review.stage,'review')
+  assert.equal((await media(review)).answerImage,pictured[0].answerImage)
+})
+test('Reused plans gain missing standard pictures without touching custom ones', () => {
+  const [cow] = defaultPlan.games[0].questions
+  const renew = (extra) => renewPlan({ games:[{ type:'estimate', questions:[{ question:cow.question, answer:cow.answer, ...extra }] }] }).games[0].questions[0]
+  assert.equal(renew({image:'',answerImage:''}).image,cow.image)
+  assert.equal(renew({}).answerImage,cow.answerImage)
+  assert.equal(renew({image:'assets/show.webp'}).image,'assets/show.webp')
+  assert.equal(renew({image:'assets/show.webp'}).answerImage,undefined)
+  assert.equal(renew({answer:7000}).image,undefined)
 })
