@@ -138,9 +138,7 @@ export function editShow(plan) {
       numberField("chips", "Startchips pro Person", plan.chips, 1, 99999) +
       `<details><summary>Lokale Medien verwalten</summary><p>Dateien bleiben auf diesem Gerät. Löschen betrifft auch andere Spielpläne, die dieselbe Datei verwenden.</p><div id="stored-media"></div></details>` +
       numberField("minBid", "Mindestgebot", plan.minBid ?? 0, 0, 99999) +
-      numberField("maxBid", "Maximalgebot", plan.maxBid ?? 99999, 1, 99999) +
       `<label class="select"><input type="checkbox" name="freeChip" ${plan.freeChip !== false ? "checked" : ""}>Freichip bei leerem Guthaben</label>` +
-      field("hostNames", "Spielleitung (zwei Namen, mit Komma trennen)", (plan.hostNames ?? ["Spielleitung", "Spielleitung 2"]).join(", "), 'required') +
       "<h2>Preise für die Siegerehrung</h2>" +
       (plan.prizes ?? defaultPrizes)
         .map(
@@ -168,9 +166,7 @@ export function readShow(form) {
     image: readPicture(form),
     chips: Number(form.elements.chips.value),
     minBid: Number(form.elements.minBid.value),
-    maxBid: Number(form.elements.maxBid.value),
     freeChip: form.elements.freeChip.checked,
-    hostNames: form.elements.hostNames.value.split(",").map((n) => n.trim()),
     prizes: [...form.querySelectorAll(".prize")].map((card) => ({
       title: card.querySelector('[name="prize"]').value.trim(),
       image: readPicture(card),
@@ -186,7 +182,7 @@ function questionCard(type, q = {}) {
       : type === "estimate"
         ? field(
             "answer",
-            "Lösung",
+            q.format === "duration" ? "Lösung in Sekunden" : "Lösung",
             q.answer,
             'type="number" step="any" min="-1000000000000" max="1000000000000" required',
           )

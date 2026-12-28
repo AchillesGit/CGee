@@ -2,13 +2,14 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from '../database.js'
 import { access } from 'node:fs/promises'
-import { defaultPlan, renewPlan } from '../games.js'
+import { defaultPlan, parseMinutes, renewPlan, upgradePlan } from '../games.js'
+import { content } from '../views.js'
 let db
 before(async () => { db = await database() })
 after(async () => { await db.close() })
 const eventGame = (index, extra = {}) => ({ ...defaultPlan.games[index - 1], ...extra })
 async function room(game) {
-  const host = crypto.randomUUID(), official = crypto.randomUUID()
+  const host = crypto.randomUUID()
   const ids = Array.from({ length: 7 }, () => crypto.randomUUID())
   const code = await db.rpc(host, {action:'create', data:{ ...defaultPlan, games: [game] }})
   const read = async (actor = host, tv = false) => {
@@ -34,15 +35,14 @@ async function room(game) {
   }
   const pids = ids.map((_, i) => (null))
   for (const [i,p] of (await read()).players.entries()) pids[Number(p.name.split(" ")[1])] = p.id
-  return {code,host,official,ids,pids,read,act,play}
+  return {code,host,ids,pids,read,act,play}
 }
 test('Full event plan validates; four qualifiers, three jurors, host excluded and fixed candidate names', async () => {
   const host = crypto.randomUUID()
   const code = await db.rpc(host,{action:'create',data:defaultPlan})
   assert.equal((await db.rpc(host,{room:code})).count,11)
   const r = await room(eventGame(3,{ questions:[{question:'Wer?'}] }))
-  await r.act('joinOfficial',{name:'Mariusz'},r.official)
-  assert.equal((await r.read(r.official)).official,true)
+  await assert.rejects(r.act('joinOfficial',{name:'Mariusz'},crypto.randomUUID()), /zweite|zweiten/)
   assert.equal((await r.read()).players.length,7)
   await r.play()
   assert.equal((await r.read()).players.filter(p=>p.side==='single').length,4)
@@ -53,10 +53,13 @@ test('Full event plan validates; four qualifiers, three jurors, host excluded an
   assert.equal(hidden.event.vote,null)
   assert.equal(hidden.event.officialVotes,null)
   assert.ok(hidden.players.filter(p=>!p.mine).every(p=>p.reply===null))
-  await assert.rejects(r.act('vote',{value:0},r.official), /Spielleitung stimmt/)
   await r.act('vote',{value:0},r.ids[6])
   const revealed = await r.read()
   assert.equal(revealed.stage,'review')
+  const html = content(revealed)
+  assert.match(html,/Jury-Stimmen: <b>Gert \(3\)</)
+  assert.equal(html.match(/\+3 Treffer/g).length,3)
+  assert.equal(html.match(/>Kein Treffer</g).length,1)
   assert.equal(revealed.players.find(p=>p.id===r.pids[0]).hits,0)
   assert.equal(revealed.players.find(p=>p.id===r.pids[1]).hits,3)
   await r.act('nextQuestion')
@@ -66,16 +69,16 @@ test('Full event plan validates; four qualifiers, three jurors, host excluded an
   assert.equal(scored.players.find(p=>p.id===r.pids[1]).points,12)
   assert.ok(scored.players.filter(p=>!p.side).every(p=>p.chips===100))
 })
-test('Event bids enforce 1–30, no free chips; fixed wins do not multiply bids', async () => {
+test('Event bids are limited by the balance only, no free chips; fixed wins do not multiply bids', async () => {
   const r = await room(eventGame(4))
   await r.act('next'); await r.act('bet')
-  for (const value of [0,31,-1,1.5]) await assert.rejects(r.act('bid',{value},r.ids[0]),/ungültig/)
-  for (const [i,id] of r.ids.entries()) await r.act('bid',{value:30-i},id)
+  for (const value of [0,101,-1,1.5]) await assert.rejects(r.act('bid',{value},r.ids[0]),/ungültig/)
+  for (const [i,id] of r.ids.entries()) await r.act('bid',{value:100-i},id)
   await r.act('close')
   await r.act('play',{sides:Object.fromEntries((await r.read()).players.map(p=>[p.id,p.side]))})
   await r.act('score',{winner:'A'})
   assert.equal((await r.read()).players.find(p=>p.id===r.pids[0]).points,10)
-  assert.equal((await r.read()).players.find(p=>p.id===r.pids[0]).chips,70)
+  assert.equal((await r.read()).players.find(p=>p.id===r.pids[0]).chips,0)
   await r.act('standings')
   await r.act('adjust',{id:r.pids[0],chips:0,points:10})
   // A fresh room with a zero balance obtained through a completed round cannot receive a free chip.
@@ -209,10 +212,10 @@ test('Between-game edits preserve completed games and balances; zero chips preve
   await assert.rejects(r.act('bid',{value:1},r.ids[0]),/ungültig/)
   await assert.rejects(r.act('bid',{value:0},r.ids[0]),/ungültig/)
 })
-test('Default show requires seven players and reserves both host names',async()=>{
+test('Default show requires seven players and reserves no names',async()=>{
   const host=crypto.randomUUID()
   const code=await db.rpc(host,{action:'create',data:defaultPlan})
-  await assert.rejects(db.rpc(crypto.randomUUID(),{room:code,action:'join',data:{name:'luca'}}),/Spielleitung/)
+  await db.rpc(crypto.randomUUID(),{room:code,action:'join',data:{name:'Luca'}})
   const snapshot=await db.rpc(host,{room:code})
   await assert.rejects(db.rpc(host,{room:code,action:'next',data:{stage:snapshot.stage,num:snapshot.num}}),/Spieler/)
   const r=await room(eventGame(4))
@@ -247,4 +250,18 @@ test('Reused plans gain missing standard pictures without touching custom ones',
   assert.equal(renew({image:'assets/show.webp'}).image,'assets/show.webp')
   assert.equal(renew({image:'assets/show.webp'}).answerImage,undefined)
   assert.equal(renew({answer:7000}).image,undefined)
+})
+test('Durations are typed and shown in decimal minutes',()=>{
+  assert.equal(parseMinutes('1,4'),84)
+  assert.equal(parseMinutes(' 10.4 '),624)
+  assert.equal(parseMinutes('3:45'),225)
+  for (const text of ['','abc','-1','1,2,3']) assert.equal(parseMinutes(text),null)
+  const old=structuredClone(defaultPlan.games[0])
+  old.questions[7].question=old.questions[7].question.replace('Minuten, z. B. 1,4','Minuten:Sekunden, z. B. 3:45')
+  assert.equal(renewPlan({games:[old]}).games[0].questions[7].question,defaultPlan.games[0].questions[7].question)
+})
+test('Saved plans lose the bid cap and the second host',()=>{
+  const plan=upgradePlan({...defaultPlan,maxBid:30,hostNames:['Luca','Mariusz']})
+  assert.ok(!('maxBid' in plan) && !('hostNames' in plan))
+  assert.ok(!('maxBid' in defaultPlan) && !('hostNames' in defaultPlan))
 })

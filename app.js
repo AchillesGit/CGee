@@ -18,7 +18,7 @@ import {
   waveAngle,
 } from "./views.js"
 import { rpc, watch } from "./connection.js"
-import { defaultPlan, renewPlan, upgradePlan } from "./games.js"
+import { defaultPlan, parseMinutes, renewPlan, upgradePlan } from "./games.js"
 import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
 import { SoundtrackPlayer, AdminVideoPlayer } from "./soundtracks.js"
 const music = new SoundtrackPlayer(document.querySelector("#music"))
@@ -121,7 +121,6 @@ function landing() {
           ${field("room", "Spielcode", validCode(invited) ? invited : "", 'maxlength="8" minlength="8" pattern="[a-fA-F0-9]{8}" placeholder="z. B. A1B2C3D4" spellcheck="false" autocapitalize="characters" required')}
           ${field("name", "Dein Name", "", 'maxlength="32" placeholder="z. B. Alex" autocomplete="nickname" required')}
         </div>
-        <label>Rolle<select name="role"><option value="player">Spieler</option><option value="official">Zweite Spielleitung</option></select></label>
         ${nextSubmit("Beitreten")}
       </form>
       <section class="panel create">
@@ -165,7 +164,7 @@ async function refresh(room = state?.code) {
         state?.stage !== snapshot.stage ||
         state?.num !== snapshot.num ||
         state?.questionNo !== snapshot.questionNo
-      if (snapshot.mediaKey && !snapshot.official) {
+      if (snapshot.mediaKey) {
         if (mediaCache?.key !== snapshot.mediaKey) {
           mediaCache = await rpc({ resource: "media", room, media_key: snapshot.mediaKey })
           if (!mediaCache) { again = true; continue }
@@ -480,7 +479,7 @@ document.addEventListener("submit", (event) => {
   const plan = structuredClone(state?.plan)
   switch (form.getAttribute("id")) {
     case "join":
-      return send(data.role === "official" ? "joinOfficial" : "join", { room: data.room.toUpperCase(), name: data.name.trim() })
+      return send("join", { room: data.room.toUpperCase(), name: data.name.trim() })
     case "resolve-podium":
       return send("resolvePodium", { places: data })
     case "resolve-tie":
@@ -528,10 +527,8 @@ document.addEventListener("submit", (event) => {
       return send("add", data)
     default:
       if (form.dataset.submit === "answer" && state.game.answerFormat === "duration") {
-        const value = data.value.trim().replace(",", ".")
-        const match = /^(\d+):([0-5]\d)$/.exec(value)
-        const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : /^\d+(\.\d+)?$/.test(value) ? Number(value) * 60 : NaN
-        if (!Number.isFinite(seconds)) return message("Bitte Minuten:Sekunden (z. B. 3:45) oder Dezimalminuten eingeben.", true)
+        const seconds = parseMinutes(data.value)
+        if (seconds === null) return message("Bitte Minuten als Zahl eingeben, z. B. 1,4.", true)
         return send("answer", { id: form.dataset.id, value: seconds })
       }
       return send(form.dataset.submit, { id: form.dataset.id, value: data.value })

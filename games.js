@@ -87,14 +87,12 @@ export const defaultPlan = {
   chips: 100,
   playerCount: 7,
   minBid: 1,
-  maxBid: 30,
   freeChip: false,
-  hostNames: ["Luca", "Mariusz"],
   image: "",
   prizes: defaultPrizes,
   games: [
     eventGame("Schätzen", "estimate", "all", 1, 10,
-      "Alle sieben spielen ohne Bieten. Pro Frage zählt der Abstand zur Lösung: 7 bis 1 Punkte, bei gleichem Abstand gleich viele. Nach zehn Fragen gewinnt die höchste Summe. Siegpunkte: Platz 1 = 10, Platz 2 = 6, Platz 3 = 3. Zeitangaben in Minuten:Sekunden eingeben. Gleichstand auf Platz 1–3: Stechfrage nur für die Punktgleichen.",
+      "Alle sieben spielen ohne Bieten. Pro Frage zählt der Abstand zur Lösung: 7 bis 1 Punkte, bei gleichem Abstand gleich viele. Nach zehn Fragen gewinnt die höchste Summe. Siegpunkte: Platz 1 = 10, Platz 2 = 6, Platz 3 = 3. Zeitangaben in Minuten eingeben, z. B. 1,4. Gleichstand auf Platz 1–3: Stechfrage nur für die Punktgleichen.",
       { estimatePoints: true, podium: [10, 6, 3], tieQuestions: questions([["Wie hoch ist der Berliner Fernsehturm (in Metern)?", 368], ["Wie lang war die Grenze rund um West-Berlin (in km)?", 155]]), questions: questions([
         ["Was kostet die Kunst-Kuh? (Euro)", 8000, "kuh"],
         ["Wie viel Prozent der Fernzüge der Deutschen Bahn waren 2025 pünktlich?", 60.1],
@@ -103,7 +101,7 @@ export const defaultPlan = {
         ["Was kostet das McRib-Duschgel? (Euro)", 17, "mcrib"],
         ["Wie viel Prozent der Deutschen glauben an intelligente Außerirdische?", 56],
         ["Was kostet die leere 6-Liter-Flasche Opus One? (Euro)", 1499, "opus"],
-        ["Wie lange dauert ein durchschnittlicher Pornhub-Besuch 2026? (Minuten:Sekunden, z. B. 3:45)", 624],
+        ["Wie lange dauert ein durchschnittlicher Pornhub-Besuch 2026? (Minuten, z. B. 1,4)", 624],
         ["Was kostet das selbst gebaute Dieselfahrzeug? (Euro)", 900, "diesel"],
         ["In Irland kamen Zwillinge an verschiedenen Tagen zur Welt. Wie viele Tage lagen zwischen den Geburten?", 87],
       ]).map((q, i) => i === 7 ? { ...q, format: "duration" } : q) }),
@@ -180,7 +178,8 @@ for (const type of ["jury", "objects", "laughter", "wavelength"]) {
 
 // Plans saved by the original single-question editor can still be reused.
 export function upgradePlan(plan) {
-  const { soundtracks, ...settings } = plan
+  // Only the room creator hosts, and bids are limited by the balance alone.
+  const { soundtracks, hostNames, maxBid, ...settings } = plan
   return {
     ...settings,
     title: ["Game Night", "GeeAwards"].includes(plan.title) ? "GeeLympiade" : plan.title,
@@ -193,6 +192,13 @@ export function upgradePlan(plan) {
       ...(question ? { questions: [{ question, answer, options }] } : {}),
     })),
   }
+}
+// Tips for durations are typed in minutes and compared in seconds.
+export function parseMinutes(text) {
+  const value = text.trim().replace(",", ".")
+  const clock = /^(\d+):([0-5]\d)$/.exec(value)
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2])
+  return /^(\d+\.?\d*|\.\d+)$/.test(value) ? Math.round(Number(value) * 60000) / 1000 : null
 }
 // Unchanged standard questions from older saved plans receive the supplied pictures.
 function addPictures(q) {
@@ -208,9 +214,8 @@ export function renewPlan(saved) {
     ...plan,
     games: plan.games.map((g) => {
       if (g.questions)
-        // The former example gave away the solution.
-        return { ...g, questions: g.questions.map((q) => q.format === "duration" && q.question
-          ? { ...q, question: q.question.replace("z. B. 10:24", "z. B. 3:45") } : addPictures(q)) }
+        return { ...g, ...(g.juryHosts ? { juryHosts: false } : {}), rules: g.rules?.replace("Zeitangaben in Minuten:Sekunden eingeben.", "Zeitangaben in Minuten eingeben, z. B. 1,4."), questions: g.questions.map((q) => q.format === "duration" && q.question
+          ? { ...q, question: q.question.replace(/\(Minuten:Sekunden, z\. B\. (10:24|3:45)\)/, "(Minuten, z. B. 1,4)") } : addPictures(q)) }
       if (g.type === "manual" && g.mode === "teams" && g.rules?.includes("über Skalenduell"))
         return {
           ...g, type: current.type, rules: current.rules, scales: current.scales, regularCount: current.regularCount,

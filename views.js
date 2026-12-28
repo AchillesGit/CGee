@@ -133,7 +133,7 @@ function controls(s) {
     tiebreak: "Stechen",
   }
   const me = s.players.find((p) => p.mine)
-  return `<div class="bar status"><div class="actions ${me ? "self" : ""}">${tag(stageNames[s.stage])}<b>${s.host ? "Spielleitung" : tv ? "TV" : s.official ? esc(s.officialName) : nameOf(me)}</b>
+  return `<div class="bar status"><div class="actions ${me ? "self" : ""}">${tag(stageNames[s.stage])}<b>${s.host ? "Spielleitung" : tv ? "TV" : nameOf(me)}</b>
     ${me ? wallet(me) + "<b>" + num(me.points) + " Pkt.</b>" : ""}</div>
     ${
       s.host
@@ -203,7 +203,7 @@ function betting(s, me) {
   return `<section class="panel"><h2>Verdeckt setzen</h2>
     <p>${s.game.mode === "solo" ? "Das höchste Gebot spielt gegen den Rest." : "Die höchsten Gebote sichern die Plätze. Bei Gleichstand entscheidet das Los."}
     Nur wer antritt, zahlt einmal für das ganze Spiel.</p>
-    ${tag("Gebot: " + s.minBid + " bis " + s.maxBid + " Chips (höchstens dein Guthaben)")}
+    ${tag("Mindestens " + num(s.minBid) + (s.minBid === 1 ? " Chip" : " Chips") + ", höchstens dein Guthaben")}
     ${s.freeChip && (me?.chips === 0 || !me) ? "<small>Bei 0 Chips kannst du 1 Freichip setzen.</small>" : ""}
     ${progress(count, s.players.length, "haben gesetzt")}
     ${me ? (me.submitted ? tag("Dein Einsatz · " + me.bid + " Chips") : bidForm(me, s)) : ""}
@@ -233,7 +233,7 @@ const letters = ["A", "B", "C", "D"]
 function answerForm(g, p, manual = false) {
   if (g.type === "quiz")
     return `${manual ? playerBadge(p) : ""}<div class="answers">${g.options.map((o, i) => button("answer", "<b>" + letters[i] + "</b>" + esc(o), "choice", `data-value="${i}" data-id="${p.id}"`)).join("")}</div>`
-  if (g.answerFormat === "duration") return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Dein Tipp in Minuten:Sekunden", "", 'required inputmode="decimal" placeholder="3:45 oder 3,75"')}<button class="primary">Abgeben</button></form>`
+  if (g.answerFormat === "duration") return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) + " · Tipp in Minuten" : "Dein Tipp in Minuten", "", 'required inputmode="decimal" placeholder="z. B. 1,4"')}<button class="primary">Abgeben</button></form>`
   return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Deine Schätzung", "", 'type="number" step="any" min="-1000000000000" max="1000000000000" inputmode="decimal" required')}<button class="primary">Abgeben</button></form>`
 }
 function buzzButton(p, manual = false) {
@@ -353,14 +353,19 @@ const points = (p) => `<b>${num(p.points)} Pkt.</b>`
 const seconds = (ms) => (ms / 1000).toFixed(3).replace(".", ",") + " s"
 function formatEstimate(g, value) {
   if (g.answerFormat !== "duration") return num(value)
-  const seconds = Math.round(value)
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " Minuten"
+  return num(Math.round((value / 60) * 100) / 100) + " Minuten"
 }
 function answerDetail(g, p) {
   if (!p.answered) return g.type === "buzzer" ? "Nicht gebuzzert" : "Keine Antwort"
-  if (g.type === "estimate") return "Tipp " + formatEstimate(g, p.reply) + " · Abstand " + (g.answerFormat === "duration" ? num(Math.abs(g.answer - p.reply)) + " Sekunden" : num(Math.abs(g.answer - p.reply)))
+  if (g.type === "estimate") return "Tipp " + formatEstimate(g, p.reply) + " · Abstand " + formatEstimate(g, Math.abs(g.answer - p.reply))
   const value = g.type === "quiz" ? letters[p.reply] : p.reply ? "Richtig" : "Falsch"
   return value + " · " + seconds(p.ms)
+}
+function juryVotes(s) {
+  const votes = new Map()
+  for (const p of s.players)
+    if (!p.side && p.reply !== null) votes.set(p.reply, (votes.get(p.reply) ?? 0) + 1)
+  return votes
 }
 function result(s) {
   const g = s.game,
@@ -374,8 +379,11 @@ function result(s) {
         ? esc(g.answer)
         : formatEstimate(g, g.answer)
   const position = (p) => (review ? p.questionPlace : p.place)
+  // Matching jury votes of this question alone; hits holds the running total.
+  const votes = g.type === "jury" && review ? juryVotes(s) : null
+  const roundHits = (p) => (votes && p.side && p.reply !== null ? votes.get(p.reply) ?? 0 : 0)
   const sorted = [...s.players].sort(
-    (a, b) => (position(a) ?? Infinity) - (position(b) ?? Infinity) || b.gained - a.gained,
+    (a, b) => roundHits(b) - roundHits(a) || !!b.side - !!a.side || (position(a) ?? Infinity) - (position(b) ?? Infinity) || b.gained - a.gained,
   )
   return `<section class="panel">
     <h2>${review ? "Auflösung" : "Spielergebnis"}</h2>
@@ -387,6 +395,8 @@ function result(s) {
         : ""
     }
     ${g.type === "jury" ? `<h3>${esc(g.question)}</h3>` : ""}
+    ${votes ? `<p>Jury-Stimmen: <b>${[...votes].sort((a, b) => b[1] - a[1]).map(([i, n]) => esc(g.candidates[i]) + " (" + n + ")").join(" · ") || "keine"}</b></p>
+      ${sorted.some(roundHits) ? "" : "<p>Kein Treffer in dieser Runde.</p>"}` : ""}
     ${!(g.type === "jury" && review) && !sorted.some((p) => position(p) === 1) ? "<p>Niemand hat gewonnen.</p>" : ""}
     ${list(
       sorted.map((p) => {
@@ -395,7 +405,7 @@ function result(s) {
         else {
           if (p.side !== "single") details.push(teamName(p.side), p.bid + " Chips")
           if (digital) details.push(answerDetail(g, p))
-          if (g.type === "jury" || g.type === "objects") details.push(p.hits + " Treffer")
+          if (g.type === "jury" || g.type === "objects") details.push(p.hits + (votes ? " Treffer insgesamt" : " Treffer"))
           if (g.type === "wavelength") details.push(p.hits + " Punkte im Spiel")
           if (g.type === "jury" && p.reply !== null) details.push("Tipp: " + esc(g.candidates[p.reply]))
           if (g.questionCount > 1 && digital)
@@ -409,6 +419,7 @@ function result(s) {
         }
         return `${position(p) ? `<b class="index">${position(p)}.</b>` : ""}
           <div class="grow">${playerBadge(p)}<small>${details.join(" · ")}</small></div>
+          ${votes && p.side ? `<strong class="${roundHits(p) ? "gold" : ""}">${roundHits(p) ? "+" + roundHits(p) + " Treffer" : "Kein Treffer"}</strong>` : ""}
           ${position(p) === 1 ? icon("host") : ""}${review ? "" : `<strong class="${p.gained ? "gold" : ""}">+${num(p.gained)} Pkt.</strong>`}`
       }),
     )}
@@ -459,16 +470,13 @@ function gameScore(s) {
   return `<section class="panel"><h2>Spielstand</h2>${list(rows)}</section>`
 }
 function jury(s, me) {
-  const official = (s.host || s.official) && s.game.juryHosts
-  const voted = official ? s.event.voted : me?.answered
-  const voting = (official || me) && !voted
+  const voting = me && !me.answered
   return `<section class="panel"><h2>Frage ${s.questionNo} von ${s.game.questionCount}</h2>
     <h2>${esc(s.game.question)}</h2>
-    ${tag(!me && !official ? "Spielleitung · ohne Stimme" : official || !me?.side ? "Jury-Stimme" : "Dein Tipp zur Jury")}
-    ${voting ? `<form data-submit="vote"><label>Name auswählen<select name="value">${s.game.candidates.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join("")}</select></label>${nextSubmit("Geheim abgeben")}</form>` : !tv && (me || official) ? "<p>Stimme gespeichert.</p>" : ""}
-    ${progress(s.players.filter((p) => p.answered).length + s.event.voteCount, s.players.length + (s.game.juryHosts ? 2 : 0), "Stimmen")}
+    ${tag(!me ? "Spielleitung · ohne Stimme" : !me.side ? "Jury-Stimme" : "Dein Tipp zur Jury")}
+    ${voting ? `<form data-submit="vote"><label>Name auswählen<select name="value">${s.game.candidates.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join("")}</select></label>${nextSubmit("Geheim abgeben")}</form>` : !tv && me ? "<p>Stimme gespeichert.</p>" : ""}
+    ${progress(s.players.filter((p) => p.answered).length, s.players.length, "Stimmen")}
     ${s.host ? `<form id="score">${nextSubmit("Trotzdem aufdecken")}</form>` : ""}
-    ${s.host && s.game.juryHosts && !s.event.officialConnected ? "<p>Die zweite Spielleitung tritt in der Lobby über ein eigenes Handy bei.</p>" : ""}
   </section>${gameScore(s)}`
 }
 function tiebreak(s) {
@@ -533,7 +541,7 @@ function eventLive(s, me) {
     const step = s.event.objects ?? 0
     const side = step < 5 ? "A" : "B"
     const p = s.players.find((p) => p.side === side)
-    return `<section class="panel"><h2>${esc(p?.name)} · Gegenstand ${step % 5 + 1} von 5</h2><p>20 Sekunden laut zählen.</p>
+    return `<section class="panel"><h2>${esc(p?.name)} · Gegenstand ${step % 5 + 1} von 5</h2>
       ${s.host ? [true, false].map((correct) => button("objectJudge", correct ? "Richtig" : "Falsch", correct ? "primary" : "wrong", `data-value="${correct}" data-index="${step}"`)).join("") : ""}
       </section>${gameScore(s)}`
   }

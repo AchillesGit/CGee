@@ -191,7 +191,7 @@ test("Saved plans lose the revealing example and gain the new game; running show
   const { scales: _, regularCount: __, ...rest } = old.games[5]
   old.games[5] = { ...rest, type: "manual", prize: 33, rules: "Gespielt wird separat über Skalenduell.", hostNotes: "Eigene Notiz" }
   const renewed = renewPlan(old)
-  assert.equal(renewed.games[0].questions[7].question, "Dauer? (Minuten:Sekunden, z. B. 3:45)")
+  assert.equal(renewed.games[0].questions[7].question, "Dauer? (Minuten, z. B. 1,4)")
   assert.equal(renewed.games[5].type, "wavelength")
   assert.equal(renewed.games[5].prize, 33)
   assert.equal(renewed.games[5].hostNotes, "Eigene Notiz")
