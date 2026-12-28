@@ -1,5 +1,5 @@
 import qr from "./assets/qr.js"
-import { rank, formatMode, defaultPrizes } from "./games.js"
+import { rank, formatMode, defaultPrizes, gameVideos } from "./games.js"
 const tv = false
 const esc = (s) =>
   String(s ?? "").replace(
@@ -53,7 +53,7 @@ const numberField = (key, label, value, min, max) =>
 const tag = (label) => `<span class="tag">${label}</span>`
 const cover = (image, alt = "") =>
   image && (image.startsWith("data:image/jpeg;base64,") || /^(https:\/\/|\.?\/?assets\/)[^\s]+$/i.test(image))
-    ? `<img class="cover" referrerpolicy="no-referrer" src="${esc(image)}" alt="${esc(alt)}">`
+    ? `<span class="cover"><img referrerpolicy="no-referrer" src="${esc(image)}" alt="${esc(alt)}">${button("zoom", icon("full"), "icon", 'title="Bild im Vollbild" aria-label="Bild im Vollbild"')}</span>`
     : ""
 function banner(title, subtitle, eyebrow, image) {
   return `<section class="banner">
@@ -67,7 +67,7 @@ function qrImage(code) {
   q.make()
   return q.createDataURL(6, 20)
 }
-const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzen", buzzer: "Buzzer", jury: "Jury-Abstimmung", objects: "Gegenstände", laughter: "Nicht lachen" }
+const labelType = { manual: "Vor Ort", quiz: "Quiz", estimate: "Schätzen", buzzer: "Buzzer", jury: "Jury-Abstimmung", objects: "Gegenstände", laughter: "Nicht lachen", wavelength: "Wavelength (Skala)" }
 const stake = (g, factor = g.factor) =>
   g.podium ? g.podium.join(" / ") + " Punkte" : g.mode === "all" || g.fixed ? num(g.prize) + " Punkte" + (g.mode === "all" ? " · ohne Einsatz" : " pro Gewinner") : g.base + " + Einsatz × " + factor
 const nameOf = (p) => esc(p.name) + (p.mine ? " (du)" : "")
@@ -110,7 +110,7 @@ function lobby(s, me) {
         (
           g,
           i,
-        ) => `<b class="index">${i + 1}</b><div class="grow"><strong>${esc(g.title)}</strong><small>${labelType[g.type]}${g.questions ? " · " + g.questions.length + (g.questions.length === 1 ? " Frage" : " Fragen") : ""} · ${formatMode(g)} · ${stake(g)}${g.tiered ? " · gestaffelt" : ""}</small></div>
+        ) => `<b class="index">${i + 1}</b><div class="grow"><strong>${esc(g.title)}</strong><small>${labelType[g.type]}${g.questions ? " · " + g.questions.length + (g.questions.length === 1 ? " Frage" : " Fragen") : ""}${g.scales ? " · " + g.regularCount + " Durchgänge" : ""}${gameVideos(g).length ? " · " + gameVideos(g).length + (gameVideos(g).length === 1 ? " Video" : " Videos") : ""} · ${formatMode(g)} · ${stake(g)}${g.tiered ? " · gestaffelt" : ""}</small></div>
     <div class="actions">${i ? tool("up", "Nach oben", "up", i) : ""}${i < plan.games.length - 1 ? tool("down", "Nach unten", "down", i) : ""}${tool("edit", "Spiel bearbeiten", "edit", i)}${plan.games.length > 1 ? tool("delete", "Spiel entfernen", "close", i) : ""}</div>`,
       ),
     )}
@@ -146,6 +146,7 @@ function controls(s) {
 function scoringRules(g) {
   const team = ["teams", "solo"].includes(g.mode)
   if (g.type === "jury") return "Alle stimmen geheim ab. Für Spieler zählt jede passende Jury-Stimme."
+  if (g.type === "wavelength") return "Die Punkte zählen automatisch. Nach gleich vielen Durchgängen gewinnt das Team mit den meisten Punkten."
   if (g.type === "objects" || g.type === "laughter") return "Die Spielleitung erfasst das Ergebnis."
   if (g.estimatePoints) return "Je Frage: 7 bis 1 Punkte nach Abstand. Gleicher Abstand ergibt dieselben Punkte. Am Ende zählt die Summe."
   if (g.steal) return "Bei falscher Antwort ist der Gegner direkt zum Klauen dran. Die Spielleitung zählt laut und startet mit Weiter die nächste Frage."
@@ -232,7 +233,7 @@ const letters = ["A", "B", "C", "D"]
 function answerForm(g, p, manual = false) {
   if (g.type === "quiz")
     return `${manual ? playerBadge(p) : ""}<div class="answers">${g.options.map((o, i) => button("answer", "<b>" + letters[i] + "</b>" + esc(o), "choice", `data-value="${i}" data-id="${p.id}"`)).join("")}</div>`
-  if (g.answerFormat === "duration") return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Dein Tipp in Minuten:Sekunden", "", 'required inputmode="decimal" placeholder="10:24 oder 10,4"')}<button class="primary">Abgeben</button></form>`
+  if (g.answerFormat === "duration") return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Dein Tipp in Minuten:Sekunden", "", 'required inputmode="decimal" placeholder="3:45 oder 3,75"')}<button class="primary">Abgeben</button></form>`
   return `<form class="inline" data-submit="answer" data-id="${p.id}">${field("value", manual ? nameOf(p) : "Deine Schätzung", "", 'type="number" step="any" min="-1000000000000" max="1000000000000" inputmode="decimal" required')}<button class="primary">Abgeben</button></form>`
 }
 function buzzButton(p, manual = false) {
@@ -395,6 +396,7 @@ function result(s) {
           if (p.side !== "single") details.push(teamName(p.side), p.bid + " Chips")
           if (digital) details.push(answerDetail(g, p))
           if (g.type === "jury" || g.type === "objects") details.push(p.hits + " Treffer")
+          if (g.type === "wavelength") details.push(p.hits + " Punkte im Spiel")
           if (g.type === "jury" && p.reply !== null) details.push("Tipp: " + esc(g.candidates[p.reply]))
           if (g.questionCount > 1 && digital)
             details.push(
@@ -447,10 +449,13 @@ function standings(s) {
 function gameScore(s) {
   const active = activePlayers(s)
   const teams = ["teams", "solo"].includes(s.game.mode)
-  const rows = teams ? ["A", "B"].map((side) => {
+  const unit = s.game.estimatePoints ? "Schätzpunkte" : s.game.type === "wavelength" ? "Punkte" : "Treffer"
+  const entries = teams ? ["A", "B"].map((side) => {
     const group = active.filter((p) => p.side === side)
-    return `<strong>${teamName(side)} · ${group.map((p) => esc(p.name)).join(", ")}</strong><b>${group[0]?.hits ?? 0} Treffer</b>`
-  }) : active.map((p) => playerBadge(p) + `<b>${p.hits} ${s.game.estimatePoints ? "Schätzpunkte" : "Treffer"}</b>`)
+    return { hits: group[0]?.hits ?? 0, name: `<strong>${teamName(side)} · ${group.map((p) => esc(p.name)).join(", ")}</strong>` }
+  }) : active.map((p) => ({ hits: p.hits, name: playerBadge(p) }))
+  // The server orders players by show total, so rank this list by the current game instead.
+  const rows = entries.sort((a, b) => b.hits - a.hits).map((e) => `${e.name}<b>${num(e.hits)} ${unit}</b>`)
   return `<section class="panel"><h2>Spielstand</h2>${list(rows)}</section>`
 }
 function jury(s, me) {
@@ -476,9 +481,54 @@ function tiebreak(s) {
     ${s.host && g.type === "jury" ? `<form id="tie-points">${active.map((p) => numberField(p.id, esc(p.name) + " · Treffer gesamt", p.hits, 0, 99999)).join("")}${nextSubmit("Punkte speichern")}</form>` : ""}
     ${s.host && g.estimatePoints ? `<form id="resolve-podium">${s.players.map((p) => numberField(p.id, esc(p.name) + " · Endplatz", p.place, 1, s.players.length)).join("")}${nextSubmit("Platzierung bestätigen")}</form>` : s.host ? `<form id="resolve-tie"><label>Gewinner<select name="winner">${options.map(([key, name]) => `<option value="${key}">${esc(name)}</option>`).join("")}</select></label>${nextSubmit("Sieg bestätigen")}</form>` : "<p>Die Spielleitung entscheidet das Stechen.</p>"}</section>${gameScore(s)}`
 }
+// Scale from 0 (left) to 100 (right) on a half circle.
+function wavePoint(value, radius) {
+  const angle = Math.PI * (1 - value / 100)
+  return (200 + radius * Math.cos(angle)).toFixed(2) + " " + (205 - radius * Math.sin(angle)).toFixed(2)
+}
+function waveSector(from, to, className) {
+  const a = Math.max(0, from), b = Math.min(100, to)
+  return a >= b ? "" : `<path class="${className}" d="M200 205 L${wavePoint(a, 180)} A180 180 0 0 1 ${wavePoint(b, 180)} Z"/>`
+}
+function dial(s) {
+  const { target, pointer } = s.event
+  const shown = Number.isFinite(target)
+  const zones = shown
+    ? [[-12.5, 2], [-7.5, 3], [-2.5, 4], [2.5, 3], [7.5, 2]].map(([start, value]) => {
+        const middle = target + start + 2.5
+        return waveSector(target + start, target + start + 5, "zone" + value) +
+          (middle > 1 && middle < 99 ? `<text x="${wavePoint(middle, 162).split(" ")[0]}" y="${wavePoint(middle, 162).split(" ")[1]}">${value}</text>` : "")
+      }).join("")
+    : ""
+  return `<div class="dial"><svg viewBox="0 0 400 226" role="img" aria-label="Skala, Zeiger bei ${pointer} von 100${shown ? ", Zielmitte bei " + target : ""}">
+      <path class="face" d="M20 205 A180 180 0 0 1 380 205 Z"/>${zones}
+      <line id="needle" x1="200" y1="205" x2="200" y2="33" transform="rotate(${waveAngle(pointer)} 200 205)"/><circle cx="200" cy="205" r="15"/>
+    </svg><div class="ends"><strong>${esc(s.game.scale?.left)}</strong><strong>${esc(s.game.scale?.right)}</strong></div></div>`
+}
+const waveAngle = (value) => (value - 50) * 1.8
+function wavelength(s, me) {
+  const e = s.event, regular = s.game.regularCount
+  const reveal = e.phase === "reveal"
+  const team = activePlayers(s).filter((p) => p.side === e.side)
+  const giver = team.find((p) => p.id === e.giver)
+  const mineToGive = !!giver?.mine
+  const guessing = !reveal && !mineToGive && (s.host || me?.side === e.side)
+  const names = team.filter((p) => p !== giver).map((p) => esc(p.name)).join(", ")
+  const hint = reveal ? `<h2>${e.score ? "+" + e.score + " Punkte für " : "Daneben. 0 Punkte für "}${teamName(e.side)}</h2>`
+    : mineToGive ? "<h2>Du gibst den Hinweis</h2><p>Nur du siehst das Ziel. Nenne laut einen Begriff, der genau dort auf die Skala passt. Handy nicht zeigen.</p>"
+      : `<h2>${giver ? esc(giver.name) + " gibt den Hinweis" : "Die Spielleitung gibt den Hinweis"}</h2><p>${names} ${team.length - (giver ? 1 : 0) === 1 ? "stellt" : "stellen"} den Zeiger.</p>`
+  return `<section class="panel wave"><div class="bar">${tag(e.turn < regular ? `Runde ${Math.floor(e.turn / 2) + 1} · Durchgang ${e.turn + 1} von ${regular}` : "Stechen · Ersatzskala " + (e.turn - regular + 1))}${tag(teamName(e.side) + " ist dran")}</div>
+    ${hint}${dial(s)}
+    ${guessing ? `<label>Zeiger einstellen<input type="range" name="pointer" id="pointer" min="0" max="100" step="1" value="${e.pointer}"></label>
+      <div class="actions">${s.host ? button("waveClue", e.hostClue ? "Ziel verbergen" : "Ziel hier zeigen", "", `data-value="${!e.hostClue}"`) : ""}${button("waveLock", "Zeiger festlegen", "primary")}</div>` : ""}
+    ${s.host && !reveal && (!giver || giver.manual) && !e.hostClue ? `<p>${giver ? esc(giver.name) + " spielt ohne Handy." : teamName(e.side) + " besteht aus einer Person."} Über „Ziel hier zeigen“ erscheint das Ziel auf diesem Bildschirm. Wer rät, schaut solange weg.</p>` : ""}
+    ${s.host && reveal ? `<div class="actions">${primary("waveNext", "Weiter")}</div>` : ""}
+  </section>${gameScore(s)}`
+}
 function eventLive(s, me) {
   const g = s.game
   if (g.type === "jury") return jury(s, me)
+  if (g.type === "wavelength") return wavelength(s, me)
   if (g.type === "objects") {
     const step = s.event.objects ?? 0
     const side = step < 5 ? "A" : "B"
@@ -524,6 +574,7 @@ function content(s) {
 
 export {
   manualChoices,
+  waveAngle,
   esc,
   joinLink,
   icon,

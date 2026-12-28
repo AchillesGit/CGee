@@ -32,6 +32,7 @@ export async function database(path) {
   await db.exec(await readFile(new URL("./supabase/migrations/20261225140120_per_game_music_only.sql", import.meta.url), "utf8"))
   await db.exec(await readFile(new URL("./supabase/migrations/20261226090000_admin_fallbacks.sql", import.meta.url), "utf8"))
   await db.exec(await readFile(new URL("./supabase/migrations/20261227090000_event.sql", import.meta.url), "utf8"))
+  await db.exec(await readFile(new URL("./supabase/migrations/20261228090000_wavelength_videos.sql", import.meta.url), "utf8"))
   async function rpc(uid, { room, action, data = {}, tv = false, known_revision = null, resource, media_key = null }) {
     return db.transaction(async (tx) => {
       await tx.query("select set_config('show.uid', $1, true)", [uid])

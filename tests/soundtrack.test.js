@@ -15,14 +15,14 @@ function setup(play = () => Promise.resolve()) {
   return { audio, track, errors }
 }
 
-test("Intro uses the existing track; gameplay loops continuously across questions and updates", () => {
+test("Game intros use their own track; gameplay loops continuously across questions and updates", () => {
   const { audio, track } = setup()
   track.update(intro)
   assert.equal(audio.calls, 0)
   track.setEnabled(true)
   assert.equal(audio.calls, 1)
   assert.equal(audio.loop, false)
-  assert.equal(audio.src, "./assets/intro.mp3")
+  assert.equal(audio.src, "./assets/game-intro.mp3")
   audio.currentTime = 10
   for (let i = 0; i < 10; i++) track.update({ ...intro, revision: i })
   assert.equal(audio.currentTime, 10)
@@ -44,18 +44,18 @@ test("Intro uses the existing track; gameplay loops continuously across question
   assert.equal(audio.currentTime, 12)
   track.setDucked(false)
   assert.equal(audio.volume, 0.35)
-  for (const stage of ["result", "standings", "final", "lobby"]) {
+  for (const stage of ["result", "standings", "final"]) {
     track.update({ ...intro, stage })
     assert.equal(track.cue, null)
     assert.equal(audio.calls, 2)
   }
   track.update(intro)
-  assert.equal(audio.src, "./assets/intro.mp3")
+  assert.equal(audio.src, "./assets/game-intro.mp3")
   assert.equal(audio.currentTime, 0)
   assert.equal(audio.calls, 3)
 })
 
-test("Mute resumes an unfinished cue and never starts music outside a cue", () => {
+test("Unmuting restarts the current track and never starts music outside a cue", () => {
   const { audio, track } = setup()
   track.setEnabled(true)
   assert.equal(audio.calls, 0)
@@ -66,18 +66,38 @@ test("Mute resumes an unfinished cue and never starts music outside a cue", () =
   assert.equal(audio.calls, 1)
   track.setEnabled(true)
   assert.equal(audio.calls, 2)
-  assert.equal(audio.currentTime, 8)
+  assert.equal(audio.currentTime, 0)
+  audio.currentTime = 5
+  track.setEnabled(true)
+  assert.equal(audio.currentTime, 5)
+  assert.equal(audio.calls, 2)
 })
 
-test("An ended intro is not restarted by updates or the sound toggle", () => {
+test("The lobby plays the show intro once", () => {
+  const { audio, track } = setup()
+  track.setEnabled(true)
+  track.update({ ...intro, num: 0, stage: "lobby" })
+  assert.equal(audio.src, "./assets/intro.mp3")
+  assert.equal(audio.loop, false)
+  assert.equal(audio.calls, 1)
+  track.update({ ...intro, num: 0, stage: "lobby", revision: 2 })
+  assert.equal(audio.calls, 1)
+  track.update(intro)
+  assert.equal(audio.src, "./assets/game-intro.mp3")
+  assert.equal(audio.calls, 2)
+})
+
+test("An ended intro is not restarted by updates, only by unmuting", () => {
   const { audio, track } = setup()
   track.setEnabled(true)
   track.update(intro)
   audio.ended = true
   track.update(intro)
+  assert.equal(audio.calls, 1)
   track.setEnabled(false)
   track.setEnabled(true)
-  assert.equal(audio.calls, 1)
+  assert.equal(audio.calls, 2)
+  assert.equal(audio.currentTime, 0)
 })
 
 test("Playback failures reset the toggle; stale rejections do not mute a new cue", async () => {

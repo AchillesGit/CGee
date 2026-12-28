@@ -1,5 +1,5 @@
 import { esc, icon, button, tool, field, numberField, nextSubmit, letters, labelType } from "./views.js"
-import { templates, defaultPrizes } from "./games.js"
+import { templates, defaultPrizes, gameVideos, videoTypes, questionless } from "./games.js"
 import { saveMedia, listMedia, deleteMedia } from "./media-store.js"
 
 let editingGame
@@ -85,18 +85,24 @@ dialog.addEventListener("change", async (event) => {
   }
 })
 
-function mediaField(ref, kind, label, multiple = false) {
-  const refs = ref ? [ref] : []
-  return `<div class="media-field" data-kind="${kind}" data-refs="${esc(JSON.stringify(refs))}">
-    <label>${label}<input type="file" accept="video/mp4,video/webm" ${multiple ? "multiple" : ""}></label>
-    <span class="media-names">${refs.map((r) => esc(r.name)).join(", ") || "Keine Datei ausgewählt"}</span>
-    ${button("clear-media", "Auswahl entfernen", "quiet")}
-    <small>MP4 oder WebM, bis 200 MB pro Video. Jede Datei wird ein eigenes Spiel.</small>
+const maxVideos = 50
+function videoField(refs) {
+  return `<div class="media-field" data-refs="${esc(JSON.stringify(refs))}">
+    <strong>Videos (optional)</strong>
+    <div class="media-names">${videoList(refs)}</div>
+    <label class="button">${icon("plus")} Videos hinzufügen<input type="file" accept="video/mp4,video/webm" multiple aria-label="Videos hinzufügen"></label>
+    <small>Alle Videos gehören zu diesem einen Spiel und laufen in dieser Reihenfolge. MP4 oder WebM, bis 200 MB pro Video.</small>
     <small>Videos sind nur auf diesem Gerät und in diesem Browser verfügbar.</small>
     <small role="alert"></small>
   </div>`
 }
+const videoList = (refs) => refs.map((ref, i) => `<div class="line"><b class="index">${i + 1}</b><span>${esc(ref.name)} · ${(ref.size / 1024 ** 2).toFixed(1)} MB</span>
+    ${i ? tool("media-up", "Video nach oben", "up", i) : ""}${i < refs.length - 1 ? tool("media-down", "Video nach unten", "down", i) : ""}${tool("media-remove", "Video entfernen", "close", i)}</div>`).join("") || "Noch keine Videos ausgewählt"
 function mediaRefs(box) { return JSON.parse(box?.dataset.refs || "[]") }
+function setMediaRefs(box, refs) {
+  box.dataset.refs = JSON.stringify(refs)
+  box.querySelector(".media-names").innerHTML = videoList(refs)
+}
 dialog.addEventListener("change", async (event) => {
   const input = event.target
   const box = input.closest(".media-field")
@@ -105,25 +111,16 @@ dialog.addEventListener("change", async (event) => {
   input.disabled = true
   form.querySelector(".primary").disabled = true
   feedback.textContent = "Wird lokal gespeichert …"
-  const refs = []
   try {
-    for (const file of input.files) refs.push(await saveMedia(file, box.dataset.kind))
-    box.dataset.refs = JSON.stringify(refs)
-    if (box.dataset.kind === "video" && form.elements.rules.value === templates.manual.rules) {
-      form.elements.rules.value = "Schaut euch das Video gemeinsam an. Wer nicht lacht, gewinnt. Die Spielleitung wählt anschließend die Gewinner aus."
-      if (form.elements.title.value === templates.manual.title) form.elements.title.value = "Nicht lachen"
-      form.elements.mode.value = "all"
-      form.elements.mode.onchange()
+    for (const file of input.files) {
+      if (mediaRefs(box).length >= maxVideos) throw new Error(`Maximal ${maxVideos} Videos pro Spiel.`)
+      const ref = await saveMedia(file, "video")
+      // Files stored before a later failure stay in the list.
+      setMediaRefs(box, [...mediaRefs(box), ref])
     }
-    box.querySelector(".media-names").textContent = refs.map((r) => `${r.name} (${(r.size / 1024 ** 2).toFixed(1)} MB)`).join(", ")
     feedback.textContent = "Lokal gespeichert. Kein Upload."
     form.querySelector("#form-error").textContent = ""
   } catch (e) {
-    // Keep successfully stored files selectable if a later file fails.
-    if (refs.length) {
-      box.dataset.refs = JSON.stringify(refs)
-      box.querySelector(".media-names").textContent = refs.map((r) => r.name).join(", ")
-    }
     feedback.textContent = e.message
   } finally {
     input.value = ""
@@ -212,6 +209,20 @@ function numberQuestions() {
   dialog.querySelector('[data-act="add-question"]').disabled = cards.length >= 100
 }
 
+const scaleCard = (s = {}) => `<div class="edit-card scale-card">
+    <div class="bar"><strong></strong>${tool("delete-scale", "Skala entfernen", "close", "")}</div>
+    <div class="pair">${field("left", "Linkes Ende", s.left, 'required maxlength="80"')}${field("right", "Rechtes Ende", s.right, 'required maxlength="80"')}</div>
+  </div>`
+function numberScales() {
+  const cards = dialog.querySelectorAll(".scale-card")
+  cards.forEach((card, i) => {
+    card.querySelector("strong").textContent = `Skala ${i + 1} · Team ${i % 2 ? "B" : "A"}`
+    card.querySelector("button").hidden = cards.length <= 2
+  })
+  dialog.querySelector('[data-act="add-scale"]').disabled = cards.length >= 100
+  dialog.querySelector('[name="regularCount"]').max = cards.length
+}
+
 dialog.addEventListener("click", async (event) => {
   const btn = event.target.closest("button[data-act]")
   if (!btn) return
@@ -222,11 +233,22 @@ dialog.addEventListener("click", async (event) => {
     catch (e) { dialog.querySelector("#form-error").textContent = e.message }
     return
   }
-  if (act === "clear-media") {
-    const box = btn.closest(".media-field")
-    box.dataset.refs = "[]"
-    box.querySelector(".media-names").textContent = "Keine Datei ausgewählt"
+  if (["media-up", "media-down", "media-remove"].includes(act)) {
+    const box = btn.closest(".media-field"), refs = mediaRefs(box), i = Number(btn.dataset.index)
+    const [ref] = refs.splice(i, 1)
+    if (act !== "media-remove") refs.splice(act === "media-up" ? i - 1 : i + 1, 0, ref)
+    setMediaRefs(box, refs)
     return
+  }
+  if (act === "add-scale") {
+    const scales = dialog.querySelector("#scales")
+    scales.insertAdjacentHTML("beforeend", scaleCard())
+    numberScales()
+    scales.lastElementChild.querySelector("input").focus()
+  }
+  if (act === "delete-scale") {
+    btn.closest(".scale-card").remove()
+    numberScales()
   }
   if (act === "dismiss") return dialog.close()
   if (act === "clear-image") {
@@ -264,9 +286,9 @@ export function editGame(plan, index) {
       ${field("title", "Spielname", g.title, 'required maxlength="80"')}
       <label>Kurzregeln<textarea name="rules" rows="2" maxlength="1000">${esc(g.rules)}</textarea></label>
       ${picture(g.image, "Spielbild")}
-      ${g.type === "manual" ? `<div data-media="video">${mediaField(g.video, "video", "Spielvideos (optional)", true)}</div>` : ""}
+      ${videoTypes.includes(g.type) ? videoField(gameVideos(g)) : ""}
       <div class="pair">
-        <label>Modus<select name="mode">${options({ teams: "Zwei Teams", solo: "Einer gegen alle", all: "Alle gegen alle", entrants: "Einzelne Startplätze nach Gebot" }, g.mode)}</select></label>
+        <label>Modus<select name="mode">${options({ teams: "Zwei Teams", ...(["wavelength", "laughter"].includes(g.type) ? {} : { solo: "Einer gegen alle", all: "Alle gegen alle", entrants: "Einzelne Startplätze nach Gebot" }) }, g.mode)}</select></label>
         ${numberField("size", "Personen je Team / einzelne Startplätze", g.size, 1, 20)}
       </div>
       <label class="select"><input type="checkbox" name="fixed" ${g.fixed ? "checked" : ""}>Feste Siegpunkte, unabhängig vom Einsatz</label>
@@ -276,7 +298,10 @@ export function editGame(plan, index) {
       ${g.podium ? g.podium.map((n, i) => numberField("podium" + i, "Siegpunkte Platz " + (i + 1), n, 0, 99999)).join("") : ""}
       ${g.tieQuestions ? `<h3>Stechfragen</h3>${g.tieQuestions.map((q) => `<div class="tie-card">${field("tieQuestion", "Stechfrage", q.question, 'required maxlength="500"')}${field("tieAnswer", "Lösung", q.answer, 'required type="number" step="any"')}</div>`).join("")}` : ""}
       ${g.target ? numberField("target", "Zum Sieg nötige Treffer", g.target, 1, 1000) : ""}
-      ${g.regularCount ? numberField("regularCount", "Reguläre Fragen / Songs vor Backup", g.regularCount, 1, g.questions.length) : ""}
+      ${g.scales ? `<h3>Skalen</h3><small>Die Teams raten abwechselnd. Skalen nach den regulären Durchgängen zählen nur bei Gleichstand.</small>
+        ${field("regularCount", "Reguläre Durchgänge (gerade Zahl)", g.regularCount, `type="number" inputmode="numeric" min="2" max="${g.scales.length}" step="2" required`)}
+        <div id="scales">${g.scales.map(scaleCard).join("")}</div>${button("add-scale", icon("plus") + "Skala hinzufügen", "secondary")}`
+        : g.regularCount ? numberField("regularCount", "Reguläre Fragen / Songs vor Backup", g.regularCount, 1, g.questions.length) : ""}
       ${g.type === "jury" && !g.dynamicCandidates ? field("candidates", "Namensauswahl (mit Komma trennen)", g.candidates.join(", "), "required") : ""}
       ${g.dynamicCandidates ? "<p>Namensauswahl: automatisch alle angemeldeten Spieler und beide Spielleiter.</p>" : ""}
       <label>Notizen nur für die Spielleitung<textarea name="hostNotes" rows="3">${esc(g.hostNotes)}</textarea></label>
@@ -286,7 +311,7 @@ export function editGame(plan, index) {
         <small id="tier-hint"></small>
       </div>
       ${
-        ["manual", "objects", "laughter"].includes(g.type)
+        questionless.includes(g.type)
           ? ""
           : `<div id="questions">${g.questions.map((q) => questionCard(g.type, q)).join("")}</div>
         ${button("add-question", icon("plus") + "Frage hinzufügen", "secondary")}`
@@ -310,10 +335,17 @@ export function editGame(plan, index) {
     }
     els.fixed.onchange = els.mode.onchange
     els.mode.onchange()
-    if (!["manual", "objects", "laughter"].includes(g.type)) numberQuestions()
+    if (!questionless.includes(g.type)) numberQuestions()
+    if (g.scales) numberScales()
   }
   fields(game)
-  form.elements.type.onchange = (e) => fields(templates[e.target.value])
+  // Chosen videos survive a change of the game type.
+  let videos = gameVideos(game)
+  form.elements.type.onchange = (e) => {
+    const box = form.querySelector(".media-field")
+    if (box) videos = mediaRefs(box)
+    fields({ ...templates[e.target.value], videos })
+  }
 }
 
 export function readGame(form) {
@@ -341,7 +373,13 @@ export function readGame(form) {
   if (els.backup) g.backup = els.backup.value.split("\n").filter(Boolean)
   if (g.tieQuestions) g.tieQuestions = [...form.querySelectorAll(".tie-card")].map((card) => ({question: card.querySelector('[name="tieQuestion"]').value.trim(), answer: Number(card.querySelector('[name="tieAnswer"]').value)}))
   if (g.podium) g.podium = [0, 1, 2].map((i) => Number(els["podium" + i].value))
-  if (!["manual", "objects", "laughter"].includes(g.type)) {
+  if (g.scales) {
+    g.scales = [...form.querySelectorAll(".scale-card")].map((card) => ({
+      left: card.querySelector('[name="left"]').value.trim(), right: card.querySelector('[name="right"]').value.trim(),
+    }))
+    if (g.scales.length % 2) throw new Error("Bitte eine gerade Anzahl Skalen verwenden, damit beide Teams gleich oft raten.")
+  }
+  if (!questionless.includes(g.type)) {
     g.questions = [...form.querySelectorAll(".question-card")].map((card) => {
       const answer = card.querySelector('[name="answer"]').value
       const q = {
@@ -356,9 +394,8 @@ export function readGame(form) {
       return q
     })
   }
-  const videos = g.type === "manual" ? mediaRefs(form.querySelector('[data-media="video"] .media-field')) : []
-  return videos.length ? videos.map((video, i) => ({
-    ...g, video, music: "off", audio: "",
-    title: videos.length > 1 ? g.title.slice(0, 65) + " · Video " + (i + 1) : g.title,
-  })) : [g]
+  delete g.video
+  delete g.videos
+  const videos = mediaRefs(form.querySelector(".media-field"))
+  return videos.length ? { ...g, videos } : g
 }

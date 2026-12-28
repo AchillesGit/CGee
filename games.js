@@ -53,7 +53,27 @@ export const defaultPrizes = [30, 15, 5].map((value) => ({
   title: "Sachpreis · ca. " + value + " €",
   image: "",
 }))
-// The supplied event plan. Music and videos are played separately by the hosts.
+// Regular scales first, then pairs for a tie. Teams A and B alternate.
+const waveScales = [
+  ["Hässliche Stadt", "Schöne Stadt"], ["Geht gar nicht auf Pizza", "Passt super auf Pizza"],
+  ["Riecht sehr scheiße", "Riecht sehr gut"], ["Schmeckt mir gar nicht", "Schmeckt mir richtig gut"],
+  ["Vanilla", "Versaut"], ["Turnt ab", "Turnt an"],
+  ["Hat kein Rizz", "Hat Rizz"], ["Verträgt wenig Alkohol", "Verträgt viel Alkohol"],
+  ["Würde ich im Kampf besiegen", "Würde mich im Kampf besiegen"], ["Tut kaum weh", "Schlimmster Schmerz der Welt"],
+  ["Schlimmste erste Nachricht beim Dating", "Super erste Nachricht beim Dating"], ["Langsam", "Schnell"],
+  ["Schlimmstes Gefühl", "Schönstes Gefühl"], ["Würde ich mir nie kaufen", "Würde ich mir kaufen"],
+].map(([left, right]) => ({ left, right }))
+// Host notes of the former manual version, needed to recognise unchanged saved plans.
+const oldWaveNotes = Array.from({ length: 7 }, (_, i) => {
+  const [a, b] = waveScales.slice(2 * i, 2 * i + 2).map((s) => s.left + " ↔ " + s.right)
+  return `${i < 5 ? "Runde " + (i + 1) : "Stechen " + (i - 4)}: A ${a}; B ${b}`
+}).join("\n")
+// Types without a list of questions.
+export const questionless = ["manual", "objects", "laughter", "wavelength"]
+export const videoTypes = ["manual", "laughter"]
+// Older plans store a single video per game.
+export const gameVideos = (g) => g?.videos ?? (g?.video ? [g.video] : [])
+// The supplied event plan. Songs are played separately by the hosts.
 const eventGame = (title, type, mode, size, prize, rules, extra = {}) => ({
   ...scoring, title, type, mode, size, prize, rules, fixed: true, ...extra,
 })
@@ -79,7 +99,7 @@ export const defaultPlan = {
         ["Was kostet das McRib-Duschgel? (Euro)", 17],
         ["Wie viel Prozent der Deutschen glauben an intelligente Außerirdische?", 56],
         ["Was kostet die leere 6-Liter-Flasche Opus One? (Euro)", 1499],
-        ["Wie lange dauert ein durchschnittlicher Pornhub-Besuch 2026? (Minuten:Sekunden, z. B. 10:24)", 624],
+        ["Wie lange dauert ein durchschnittlicher Pornhub-Besuch 2026? (Minuten:Sekunden, z. B. 3:45)", 624],
         ["Was kostet das selbst gebaute Dieselfahrzeug? (Euro)", 900],
         ["In Irland kamen Zwillinge an verschiedenen Tagen zur Welt. Wie viele Tage lagen zwischen den Geburten?", 87],
       ]).map((q, i) => i === 7 ? { ...q, format: "duration" } : q) }),
@@ -104,9 +124,9 @@ export const defaultPlan = {
       "Die zwei Höchstbietenden spielen gegeneinander. Je eine volle 0,33-l-Bierflasche auf dem Tisch, Arme hinter dem Rücken. Auf Los greifen und leeren. Schaum zählt nicht. Die Spielleitung entscheidet. Zu knapp: Rückspiel."),
     eventGame("Eierlauf", "manual", "entrants", 4, 12,
       "Die vier Höchstbietenden laufen einzeln den gezeigten Parcours mit einem Tischtennisball auf dem Löffel. Ball heruntergefallen: aufheben, dort weiterlaufen und drei Strafsekunden addieren. Schnellste Gesamtzeit gewinnt. Gleiche Zeit: Stechen."),
-    eventGame("Wavelength", "manual", "teams", 2, 10,
-      "Fünf Runden, zehn Durchgänge, fünf pro Team. Hinweisgeber und Rater wechseln. Zielmitte = 4, daneben = 3, Rand = 2, sonst 0. Gleichstand: Ersatzskalen. Gespielt wird separat auf Lucas Laptop über Skalenduell; hier nur das Gewinnerteam eintragen.",
-      { hostNotes: "Runde 1: A Hässliche Stadt ↔ Schöne Stadt; B Geht gar nicht auf Pizza ↔ Passt super auf Pizza\nRunde 2: A Riecht sehr scheiße ↔ Riecht sehr gut; B Schmeckt mir gar nicht ↔ Schmeckt mir richtig gut\nRunde 3: A Vanilla ↔ Versaut; B Turnt ab ↔ Turnt an\nRunde 4: A Hat kein Rizz ↔ Hat Rizz; B Verträgt wenig Alkohol ↔ Verträgt viel Alkohol\nRunde 5: A Würde ich im Kampf besiegen ↔ Würde mich im Kampf besiegen; B Tut kaum weh ↔ Schlimmster Schmerz der Welt\nStechen 1: A Schlimmste erste Nachricht beim Dating ↔ Super erste Nachricht beim Dating; B Langsam ↔ Schnell\nStechen 2: A Schlimmstes Gefühl ↔ Schönstes Gefühl; B Würde ich mir nie kaufen ↔ Würde ich mir kaufen" }),
+    eventGame("Wavelength", "wavelength", "teams", 2, 10,
+      "Fünf Runden, zehn Durchgänge, fünf pro Team. Eine Person sieht das Ziel auf dem Handy und nennt laut einen Begriff, der dort auf die Skala passt. Das restliche Team stellt den Zeiger. Hinweisgeber und Rater wechseln. Zielmitte = 4, daneben = 3, Rand = 2, sonst 0. Gleichstand: Ersatzskalen.",
+      { regularCount: 10, scales: waveScales }),
     eventGame("Blamieren oder Kassieren", "buzzer", "teams", 1, 12,
       "Die zwei Höchstbietenden spielen. Die Spielleitung liest vor; Buzzern ist jederzeit erlaubt. Antwort binnen laut gezählter fünf Sekunden. Richtig = 1 Punkt, falsch = Gegner darf einmal klauen. Beide falsch = kein Punkt. Niemand buzzert: überspringen. Weiter startet die nächste Frage. Wer zuerst sieben Punkte hat, gewinnt. Gleichstand nach allen Fragen: Stechen.",
       { target: 7, steal: true, hostOnlyQuestion: true, manualTie: true, questions: questions([
@@ -143,14 +163,14 @@ export const defaultPlan = {
     eventGame("Erkenne das Objekt", "objects", "teams", 1, 14,
       "Spieler A ertastet mit Augenbinde fünf Gegenstände aus einer undurchsichtigen Tüte, je 20 Sekunden laut gezählt. B trägt währenddessen Augenbinde und Kopfhörer. Dann tauschen: dieselben fünf Gegenstände für B. Jeder Treffer = 1 Punkt. Mehr Treffer gewinnt. Gleichstand: gleichzeitig ein doppelter Extra-Gegenstand, wer ihn zuerst nennt, gewinnt. Material: fünf Gegenstände, ein doppelter, zwei Augenbinden, Kopfhörer und Tüte."),
     eventGame("Nicht lachen", "laughter", "teams", 3, 20,
-      "Punkte zählen doppelt (bereits 20 pro Gewinner). Beide Teams sehen separat abgespielte Videos und Fotos. Jeder Lacher = ein Minuspunkt fürs Team. Hörbares Lachen oder geöffneter Mund zählen; die Spielleitung darf die Definition vorher anpassen. Weniger Minuspunkte gewinnt. Gleichstand: Team A bringt B ohne Anfassen zum Lachen, danach umgekehrt. Je maximal 30 Sekunden, Zeit extern stoppen. Wer länger ernst bleibt, gewinnt. Beide halten durch: Schnick-Schnack-Schnuck der Captains."),
+      "Punkte zählen doppelt (bereits 20 pro Gewinner). Beide Teams sehen dieselben Videos und Fotos. Jeder Lacher = ein Minuspunkt fürs Team. Hörbares Lachen oder geöffneter Mund zählen; die Spielleitung darf die Definition vorher anpassen. Weniger Minuspunkte gewinnt. Gleichstand: Team A bringt B ohne Anfassen zum Lachen, danach umgekehrt. Je maximal 30 Sekunden, Zeit extern stoppen. Wer länger ernst bleibt, gewinnt. Beide halten durch: Schnick-Schnack-Schnuck der Captains."),
     eventGame("Beer Pong (Finale)", "manual", "teams", 3, 24,
       "Letztes Spiel, doppelte Punkte (bereits 24 pro Gewinner). Die sechs Höchstbietenden spielen. Die Spielleitung stellt Teams manuell anhand des aktuellen Punktestands zusammen: Team A = Platz 1, 4, 6; Team B = Platz 2, 3, 5 der sechs Mitspielenden. Klassische Beer-Pong-Regeln, standardmäßig ohne Airball-Shot; die Spielleitung kann dies ändern. Wer zuerst alle gegnerischen Becher getroffen hat, gewinnt.",
       { finalTeams: true }),
   ],
 }
 
-for (const type of ["jury", "objects", "laughter"]) {
+for (const type of ["jury", "objects", "laughter", "wavelength"]) {
   templates[type] = defaultPlan.games.find((g) => g.type === type)
 }
 
@@ -168,6 +188,27 @@ export function upgradePlan(plan) {
       audio: "",
       ...(question ? { questions: [{ question, answer, options }] } : {}),
     })),
+  }
+}
+// Only for new rooms: the server rejects any change to games already played in a running show.
+export function renewPlan(saved) {
+  const plan = upgradePlan(saved)
+  const current = defaultPlan.games.find((g) => g.type === "wavelength")
+  return {
+    ...plan,
+    games: plan.games.map((g) => {
+      if (g.questions)
+        // The former example gave away the solution.
+        return { ...g, questions: g.questions.map((q) => q.format === "duration" && q.question
+          ? { ...q, question: q.question.replace("z. B. 10:24", "z. B. 3:45") } : q) }
+      if (g.type === "manual" && g.mode === "teams" && g.rules?.includes("über Skalenduell"))
+        return {
+          ...g, type: current.type, rules: current.rules, scales: current.scales, regularCount: current.regularCount,
+          hostNotes: g.hostNotes === oldWaveNotes ? "" : g.hostNotes,
+          video: "",
+        }
+      return g
+    }),
   }
 }
 export function formatMode(g) {

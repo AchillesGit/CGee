@@ -1,5 +1,5 @@
 import { getMedia, saveMedia } from "./media-store.js"
-
+import { gameVideos } from "./games.js"
 import { Soundtrack } from "./soundtrack.js"
 export { soundtrackCue } from "./soundtrack.js"
 
@@ -114,8 +114,8 @@ export class SoundtrackPlayer {
   enable(value) {
     this.player.setEnabled(value)
   }
-  update(state, questionVisible = false) {
-    this.player.update(state, questionVisible)
+  update(state) {
+    this.player.update(state)
   }
   setDucked(value) { this.player.setDucked(value) }
 }
@@ -126,10 +126,68 @@ export class AdminVideoPlayer extends LocalPlayer {
     element.playsInline = true
     element.preload = "metadata"
     super(container, element)
-    element.onended = () => { this.status.textContent = "Video beendet. Gewinner auswählen." }
+    element.onended = () => {
+      this.status.textContent = this.index < this.refs.length - 1
+        ? "Video beendet. Mit „Nächstes Video“ geht es weiter."
+        : "Video beendet."
+    }
+    this.refs = []
+    this.index = 0
+    this.bar = document.createElement("div")
+    this.bar.className = "video-bar"
+    this.previous = this.control("Vorheriges Video", () => this.show(this.index - 1))
+    this.counter = document.createElement("b")
+    this.counter.setAttribute("aria-live", "polite")
+    this.next = this.control("Nächstes Video", () => this.show(this.index + 1))
+    this.expand = this.control("Vollbild", () => this.toggleFullscreen())
+    this.bar.append(this.previous, this.counter, this.next, this.expand)
+    container.append(this.bar)
+    document.addEventListener("fullscreenchange", () => {
+      this.expand.textContent = document.fullscreenElement === container ? "Vollbild verlassen" : "Vollbild"
+    })
+  }
+  control(label, onclick) {
+    const button = document.createElement("button")
+    button.type = "button"
+    button.textContent = label
+    button.onclick = onclick
+    return button
+  }
+  // The whole panel goes fullscreen so the next clip stays within reach.
+  toggleFullscreen() {
+    if (document.fullscreenElement === this.container) return document.exitFullscreen()
+    if (this.container.requestFullscreen) return this.container.requestFullscreen().catch(() => {})
+    this.element.webkitEnterFullscreen?.()
+  }
+  show(index) {
+    this.index = Math.max(0, Math.min(index, this.refs.length - 1))
+    // The position survives a reload during the game.
+    try { sessionStorage.setItem("video-position", JSON.stringify([this.game, this.index])) } catch {}
+    const ref = this.refs[this.index]
+    this.previous.hidden = this.next.hidden = this.refs.length < 2
+    this.previous.disabled = !this.index
+    this.next.disabled = this.index >= this.refs.length - 1
+    this.counter.textContent = `Video ${this.index + 1} von ${this.refs.length}`
+    return this.load({ ref, key: `${this.game}:${this.index}:${ref.id}` })
   }
   update(state) {
-    const ref = state?.host && state.stage === "live" && state.game?.video
-    return this.load(ref ? { ref, key: `${state.code}:${state.num}:${ref.id}` } : null)
+    const refs = state?.host && state.stage === "live" ? gameVideos(state.game) : []
+    if (!refs.length) {
+      this.game = null
+      // A replayed game starts again with its first clip.
+      if (state) try { sessionStorage.removeItem("video-position") } catch {}
+      if (document.fullscreenElement === this.container) document.exitFullscreen()
+      return this.load(null)
+    }
+    const game = `${state.code}:${state.num}`
+    if (game === this.game) return
+    this.game = game
+    this.refs = refs
+    let position = 0
+    try {
+      const [saved, index] = JSON.parse(sessionStorage.getItem("video-position")) ?? []
+      if (saved === game) position = index
+    } catch {}
+    return this.show(position)
   }
 }

@@ -15,9 +15,10 @@ import {
   controls,
   content,
   manualChoices,
+  waveAngle,
 } from "./views.js"
 import { rpc, watch } from "./connection.js"
-import { defaultPlan, upgradePlan } from "./games.js"
+import { defaultPlan, renewPlan, upgradePlan } from "./games.js"
 import { modal, editGame, readGame, editShow, readShow } from "./editor.js"
 import { SoundtrackPlayer, AdminVideoPlayer } from "./soundtracks.js"
 const music = new SoundtrackPlayer(document.querySelector("#music"))
@@ -77,6 +78,30 @@ document.onfullscreenchange = () => {
   $("#full").title = document.fullscreenElement ? "Vollbild verlassen" : "Vollbild"
   $("#full").setAttribute("aria-label", $("#full").title)
 }
+// The viewer lives outside main, so incoming answers never close an enlarged image.
+const viewer = $("#viewer"),
+  viewerBox = viewer.querySelector("div")
+viewer.querySelector("button").innerHTML = icon("close")
+function zoom(img) {
+  viewer.querySelector("img").src = img.src
+  viewer.querySelector("img").alt = img.alt
+  viewer.showModal()
+  viewerBox.requestFullscreen?.()
+    .then(() => { if (!viewer.open) return document.exitFullscreen() })
+    .catch(() => {}) // The dialog already covers the window.
+}
+viewer.onclick = () => viewer.close()
+viewer.onclose = () => {
+  if (document.fullscreenElement === viewerBox) document.exitFullscreen()
+}
+document.addEventListener("fullscreenchange", () => {
+  if (viewer.open && document.fullscreenElement !== viewerBox) viewer.close()
+})
+main.addEventListener("click", (event) => {
+  // Also works while another request is running.
+  const img = event.target.closest(".cover")?.querySelector("img")
+  if (img) zoom(img)
+})
 function landing() {
   music.update(null)
   videos.update(null)
@@ -157,7 +182,7 @@ async function refresh(room = state?.code) {
       }
       const wasAnswering = state?.players.some((p) => p.mine && p.side && !p.answered)
       state = snapshot
-      music.update(state, state.stage === "live" && state.start <= Date.now() + offset)
+      music.update(state)
       videos.update(state)
       $("#sound").hidden = !state.host
       // An incoming answer must not replace a button under another player's finger.
@@ -229,6 +254,7 @@ async function send(action, details = {}) {
   } finally {
     busy = false
     main.removeAttribute("aria-busy")
+    sendPointer()
   }
 }
 function tick() {
@@ -243,12 +269,39 @@ function tick() {
     clearInterval(countdown)
     counter.hidden = true
     $("#question").hidden = false
-    music.update(state, true)
   }
   const score = $("#score")
   if (score) score.hidden = remaining > 0
 }
+// Replacing a slider would drop it from under the player's finger.
+let dragging = false,
+  renderLater = false,
+  queuedPointer = null
+main.addEventListener("pointerdown", (event) => { if (event.target.id === "pointer") dragging = true })
+for (const type of ["pointerup", "pointercancel"])
+  document.addEventListener(type, () => setTimeout(() => {
+    dragging = false
+    if (renderLater) render(false)
+  }))
+main.addEventListener("input", (event) => {
+  if (event.target.id === "pointer")
+    $("#needle").setAttribute("transform", `rotate(${waveAngle(Number(event.target.value))} 200 205)`)
+})
+main.addEventListener("change", (event) => {
+  if (event.target.id !== "pointer") return
+  queuedPointer = { value: Number(event.target.value), turn: state.event.turn }
+  sendPointer()
+})
+async function sendPointer() {
+  if (busy || !queuedPointer) return
+  const next = queuedPointer
+  queuedPointer = null
+  if (state.event?.turn === next.turn && state.event.phase === "guess") await send("wavePoint", next)
+}
 function render(changed) {
+  if (changed) dragging = false
+  renderLater = dragging
+  if (dragging) return
   clearInterval(countdown)
   // Keep the current input and focus when another person submits.
   const inputs = [...main.querySelectorAll("input,select")]
@@ -268,7 +321,7 @@ function render(changed) {
     for (const el of main.querySelectorAll("input,select")) {
       const previous = old.get(key(el))
       if (!previous) continue
-      el.value = previous.value
+      if (el.type !== "range") el.value = previous.value
       el.checked = previous.checked
       if (previous === focus) {
         el.focus({ preventScroll: true })
@@ -277,6 +330,7 @@ function render(changed) {
     }
   } else {
     window.scrollTo(0, 0)
+    if (viewer.open) viewer.close()
     if (dialog.open) dialog.close()
     if (rules.open) rules.close()
   }
@@ -315,7 +369,7 @@ function handleAction(event) {
           "Den zuletzt gespeicherten Spielplan übernehmen? Mit Abbrechen startest du mit dem Standard-Spielplan.",
         )
       ) {
-        return send("create", upgradePlan(JSON.parse(saved)))
+        return send("create", renewPlan(JSON.parse(saved)))
       }
       return send("create", defaultPlan)
     }
@@ -334,6 +388,20 @@ function handleAction(event) {
       return send(act, { side: value })
     case "objectJudge":
       return send(act, { step: i, correct: value === "true" })
+    case "waveClue":
+      if (value === "true" && !confirm("Ziel jetzt auf diesem Bildschirm zeigen? Das ratende Team muss wegschauen.")) return
+      return send(act, { turn: state.event.turn, show: value === "true" })
+    case "waveLock":
+      queuedPointer = null
+      return send(act, { turn: state.event.turn, value: Number($("#pointer").value) })
+    case "waveNext":
+      return send(act, { turn: state.event.turn })
+    case "zoom":
+    case "add-scale":
+    case "delete-scale":
+    case "media-up":
+    case "media-down":
+    case "media-remove":
     case "add-question":
     case "delete-question":
     case "clear-image":
@@ -423,14 +491,14 @@ document.addEventListener("submit", (event) => {
       try { return savePlan({ ...plan, ...readShow(form) }) }
       catch (error) { $("#form-error").textContent = error.message; return }
     case "game-form": {
-      let rounds
-      try { rounds = readGame(form) }
+      let game
+      try { game = readGame(form) }
       catch (error) { $("#form-error").textContent = error.message; return }
-      if (plan.games.length + rounds.length - (Number(data.index) < plan.games.length ? 1 : 0) > 80) {
-        $("#form-error").textContent = "Maximal 80 Runden. Bitte weniger Videos auswählen."
+      plan.games[Number(data.index)] = game
+      if (plan.games.length > 80) {
+        $("#form-error").textContent = "Maximal 80 Spiele."
         return
       }
-      plan.games.splice(Number(data.index), Number(data.index) < plan.games.length ? 1 : 0, ...rounds)
       return savePlan(plan)
     }
     case "play":
@@ -463,7 +531,7 @@ document.addEventListener("submit", (event) => {
         const value = data.value.trim().replace(",", ".")
         const match = /^(\d+):([0-5]\d)$/.exec(value)
         const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : /^\d+(\.\d+)?$/.test(value) ? Number(value) * 60 : NaN
-        if (!Number.isFinite(seconds)) return message("Bitte Minuten:Sekunden (z. B. 10:24) oder Dezimalminuten eingeben.", true)
+        if (!Number.isFinite(seconds)) return message("Bitte Minuten:Sekunden (z. B. 3:45) oder Dezimalminuten eingeben.", true)
         return send("answer", { id: form.dataset.id, value: seconds })
       }
       return send(form.dataset.submit, { id: form.dataset.id, value: data.value })

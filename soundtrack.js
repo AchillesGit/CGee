@@ -1,10 +1,16 @@
-export function soundtrackCue(state) {
+const tracks = {
+  lobby: "./assets/intro.mp3",
+  intro: "./assets/game-intro.mp3",
+  game: "./assets/concentration.mp3",
+}
+function trackName(state) {
   if (!state?.host) return null
-  return state.stage === "intro"
-    ? `${state.code}:${state.num}:intro`
-    : ["bet", "lineup", "live", "review"].includes(state.stage)
-      ? `${state.code}:${state.num}:game`
-      : null
+  if (["lobby", "intro"].includes(state.stage)) return state.stage
+  return ["bet", "lineup", "live", "review"].includes(state.stage) ? "game" : null
+}
+export function soundtrackCue(state) {
+  const name = trackName(state)
+  return name && `${state.code}:${state.num}:${name}`
 }
 
 // Keep one audio element across renders so incoming answers never restart music.
@@ -23,12 +29,17 @@ export class Soundtrack {
   }
 
   setEnabled(enabled) {
+    // Unmuting always starts the current track from the beginning, even after it ended.
+    if (enabled && !this.enabled) {
+      this.audio.currentTime = 0
+      this.started = false
+    }
     this.enabled = enabled
     this.sync()
   }
 
-  update(state, questionVisible = false) {
-    const cue = soundtrackCue(state, questionVisible)
+  update(state) {
+    const cue = soundtrackCue(state)
     if (cue !== this.cue) {
       this.request++
       this.audio.pause()
@@ -37,9 +48,9 @@ export class Soundtrack {
       this.started = false
       this.playing = false
       if (cue) {
-        const intro = state.stage === "intro"
-        this.audio.src = intro ? "./assets/intro.mp3" : "./assets/concentration.mp3"
-        this.audio.loop = !intro
+        const name = trackName(state)
+        this.audio.src = tracks[name]
+        this.audio.loop = name === "game"
       }
     }
     this.sync()

@@ -619,10 +619,29 @@ dialog {
 }
 .cover {
   display: block;
-  object-fit: contain;
+  position: relative;
+  width: fit-content;
+  flex: none;
   max-height: 285px;
   max-width: 43%;
   border-radius: 12px;
+}
+.cover img {
+  display: block;
+  object-fit: contain;
+  max-width: 100%;
+  max-height: inherit;
+  margin: auto;
+  border-radius: inherit;
+  cursor: zoom-in;
+}
+.cover .icon {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: #fff;
+  background: #061c16d9;
+  border-color: #ddbe7a9c;
 }
 .banner .cover {
   max-height: 215px;
@@ -1159,6 +1178,10 @@ progress::-moz-progress-bar {
   margin: 9px auto;
   border-radius: 8px;
 }
+.podium .cover img {
+  width: 100%;
+  height: 100%;
+}
 
 /* Dialogs and image editor */
 #notice {
@@ -1285,6 +1308,8 @@ dialog .bar h2 {
   position: relative;
   overflow: hidden;
 }
+.media-field .button { position: relative; justify-self: start; flex-direction: row; }
+.media-field .button input[type="file"],
 .image-input input[type="file"] {
   position: absolute;
   inset: 0;
@@ -2189,6 +2214,35 @@ button.wrong { background: #842d3c; color: #fff1e7; }
   gap: 12px;
 }
 .admin-video video { display: block; width: 100%; max-height: 65svh; background: #000; border-radius: 12px; }
+.video-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.video-bar b { font-variant-numeric: tabular-nums; }
+.video-bar button:last-child { margin-left: auto; }
+.admin-video:fullscreen { width: 100%; height: 100%; padding: 12px; border: 0; border-radius: 0; background: #000; grid-template-rows: minmax(0, 1fr); }
+.admin-video:fullscreen video { height: 100%; max-height: none; min-height: 0; border-radius: 0; }
+#viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; }
+#viewer > div { position: relative; width: 100%; height: 100%; background: #000; cursor: zoom-out; }
+#viewer img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#viewer .icon { position: absolute; top: 14px; right: 14px; width: 48px; height: 48px; color: #fff; background: #061c16d9; border-color: #ddbe7a9c; }
+.wave { text-align: center; }
+.wave h2 { justify-content: center; margin-block: 0; }
+.wave > p { margin-block: 0; }
+#scales { display: grid; gap: 14px; }
+.wave .actions { justify-content: center; }
+.dial { width: min(100%, max(300px, 57svh)); margin-inline: auto; }
+.dial svg { display: block; width: 100%; height: auto; fill: none; }
+.dial .face { fill: #102f27; stroke: var(--gold); stroke-width: 3; }
+.dial .zone2 { fill: #e2b64b; }
+.dial .zone3 { fill: #e07b39; }
+.dial .zone4 { fill: #4fa3d8; }
+.dial text { fill: #061c16; stroke: none; font-size: 13px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+.dial line { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
+.dial circle { fill: #c8473c; stroke: none; }
+.dial .ends { display: flex; justify-content: space-between; gap: 20px; font-size: clamp(1rem, 2vw, 1.5rem); line-height: 1.25; margin-top: 10px; }
+.dial .ends strong { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.dial .ends strong:last-child { text-align: right; }
+#pointer { padding: 0; height: 44px; accent-color: var(--gold); touch-action: none; }
+.media-names .line { display: flex; align-items: center; gap: 10px; }
+.media-names .line span { flex: 1; min-width: 0; }
 .media-field { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--edge); border-radius: 12px; }
 .media-field input[type="file"] { white-space: normal; }
 .media-names { overflow-wrap: anywhere; font-size: .9rem; }
