@@ -77,7 +77,11 @@ export const gameVideos = (g) => g?.videos ?? (g?.video ? [g.video] : [])
 const eventGame = (title, type, mode, size, prize, rules, extra = {}) => ({
   ...scoring, title, type, mode, size, prize, rules, fixed: true, ...extra,
 })
-const questions = (items) => items.map(([question, answer]) => ({ question, answer }))
+// An optional third entry names a pair of pictures. The solution shows the price and stays hidden until the review.
+const questions = (items) => items.map(([question, answer, picture]) => ({
+  question, answer,
+  ...(picture ? { image: `assets/schaetzen-${picture}-frage.webp`, answerImage: `assets/schaetzen-${picture}-loesung.webp` } : {}),
+}))
 export const defaultPlan = {
   title: "GeeLympiade",
   chips: 100,
@@ -92,15 +96,15 @@ export const defaultPlan = {
     eventGame("Schätzen", "estimate", "all", 1, 10,
       "Alle sieben spielen ohne Bieten. Pro Frage zählt der Abstand zur Lösung: 7 bis 1 Punkte, bei gleichem Abstand gleich viele. Nach zehn Fragen gewinnt die höchste Summe. Siegpunkte: Platz 1 = 10, Platz 2 = 6, Platz 3 = 3. Zeitangaben in Minuten:Sekunden eingeben. Gleichstand auf Platz 1–3: Stechfrage nur für die Punktgleichen.",
       { estimatePoints: true, podium: [10, 6, 3], tieQuestions: questions([["Wie hoch ist der Berliner Fernsehturm (in Metern)?", 368], ["Wie lang war die Grenze rund um West-Berlin (in km)?", 155]]), questions: questions([
-        ["Was kostet die Kunst-Kuh? (Euro)", 8000],
+        ["Was kostet die Kunst-Kuh? (Euro)", 8000, "kuh"],
         ["Wie viel Prozent der Fernzüge der Deutschen Bahn waren 2025 pünktlich?", 60.1],
-        ["Was kostet das signierte Foto von Kaiser Wilhelm II.? (Euro)", 1650],
+        ["Was kostet das signierte Foto von Kaiser Wilhelm II.? (Euro)", 1650, "wilhelm"],
         ["Wie viel Prozent der Berufstätigen in Deutschland hatten schon Sex am Arbeitsplatz?", 8],
-        ["Was kostet das McRib-Duschgel? (Euro)", 17],
+        ["Was kostet das McRib-Duschgel? (Euro)", 17, "mcrib"],
         ["Wie viel Prozent der Deutschen glauben an intelligente Außerirdische?", 56],
-        ["Was kostet die leere 6-Liter-Flasche Opus One? (Euro)", 1499],
+        ["Was kostet die leere 6-Liter-Flasche Opus One? (Euro)", 1499, "opus"],
         ["Wie lange dauert ein durchschnittlicher Pornhub-Besuch 2026? (Minuten:Sekunden, z. B. 3:45)", 624],
-        ["Was kostet das selbst gebaute Dieselfahrzeug? (Euro)", 900],
+        ["Was kostet das selbst gebaute Dieselfahrzeug? (Euro)", 900, "diesel"],
         ["In Irland kamen Zwillinge an verschiedenen Tagen zur Welt. Wie viele Tage lagen zwischen den Geburten?", 87],
       ]).map((q, i) => i === 7 ? { ...q, format: "duration" } : q) }),
     eventGame("Die einsame Ratte", "manual", "all", 1, 12,
@@ -190,6 +194,12 @@ export function upgradePlan(plan) {
     })),
   }
 }
+// Unchanged standard questions from older saved plans receive the supplied pictures.
+function addPictures(q) {
+  if (q.image || q.answerImage) return q
+  const current = defaultPlan.games[0].questions.find((d) => d.image && d.question === q.question && d.answer === q.answer)
+  return current ? { ...q, image: current.image, answerImage: current.answerImage } : q
+}
 // Only for new rooms: the server rejects any change to games already played in a running show.
 export function renewPlan(saved) {
   const plan = upgradePlan(saved)
@@ -200,7 +210,7 @@ export function renewPlan(saved) {
       if (g.questions)
         // The former example gave away the solution.
         return { ...g, questions: g.questions.map((q) => q.format === "duration" && q.question
-          ? { ...q, question: q.question.replace("z. B. 10:24", "z. B. 3:45") } : q) }
+          ? { ...q, question: q.question.replace("z. B. 10:24", "z. B. 3:45") } : addPictures(q)) }
       if (g.type === "manual" && g.mode === "teams" && g.rules?.includes("über Skalenduell"))
         return {
           ...g, type: current.type, rules: current.rules, scales: current.scales, regularCount: current.regularCount,
